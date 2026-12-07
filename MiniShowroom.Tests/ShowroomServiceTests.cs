@@ -196,4 +196,22 @@ public class ShowroomServiceTests
             Assert.Equal(DealStatus.Cancelled, (await svc.GetDealAsync(did))!.Status);
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndBackfillsRichData()
+    {
+        var conn = new SqliteConnection("DataSource=:memory:");
+        conn.Open();
+        using (conn)
+        {
+            var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+            var db = new AppDbContext(opt, new TenantContext { OrgId = TenantContext.DefaultOrgId });
+            await Seeder.SeedAsync(db);
+            await Seeder.SeedAsync(db);
+            Assert.Equal(12, await db.Models.CountAsync());
+            Assert.Equal(18, await db.Leads.CountAsync());
+            Assert.Equal(12, await db.TestDrives.CountAsync());
+            Assert.Equal(12, await db.Deals.CountAsync());
+        }
+    }
 }
