@@ -41,9 +41,12 @@ public static class Seeder
             new VehicleModel { OrgId = orgId, Code = "I10", Name = "Hyundai Grand i10", Variant = "1.2 AT Sedan", ListPrice = 455_000_000m, Color = "Đỏ Đô", ModelYear = 2026, FuelType = "Xăng", Seats = 5, Segment = "A-Sedan", WarrantyMonths = 36, IsActive = true },
             new VehicleModel { OrgId = orgId, Code = "TUC-HEV", Name = "Hyundai Tucson Hybrid", Variant = "1.6 Turbo HEV", ListPrice = 1_059_000_000m, Color = "Xanh Rừng", ModelYear = 2026, FuelType = "Hybrid", Seats = 5, Segment = "C-SUV", WarrantyMonths = 60, IsActive = true }
         };
+        var existingModelCodes = (await db.Models.IgnoreQueryFilters()
+            .Where(x => x.OrgId == orgId).Select(x => x.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var m in seedModels)
         {
-            if (!await db.Models.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId && x.Code == m.Code))
+            if (existingModelCodes.Add(m.Code))
                 db.Models.Add(m);
         }
         await db.SaveChangesAsync();
@@ -74,9 +77,12 @@ public static class Seeder
             ("LD-SR-0017", "Tạ Quang Minh", "0962331199", "minh.tq@gmail.com", LeadSource.Website, "ELANTRA", LeadStage.Lost, "Sale Thảo", "036091331199", "TP Nam Định, Nam Định", "Khách chuyển sang mua xe đã qua sử dụng", 14),
             ("LD-SR-0018", "Chu Thị Khánh Linh", "0934770011", "linh.ctk@gmail.com", LeadSource.Hotline, "IONIQ5", LeadStage.New, "Sale Tuấn", "001197770011", "Tây Hồ, Hà Nội", "Hỏi thời gian giao IONIQ 5 và trụ sạc tại nhà", 0)
         };
+        var existingLeadCodes = (await db.Leads.IgnoreQueryFilters()
+            .Where(x => x.OrgId == orgId).Select(x => x.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var ls in leadSpecs)
         {
-            if (!await db.Leads.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId && x.Code == ls.Code))
+            if (existingLeadCodes.Add(ls.Code))
             {
                 db.Leads.Add(new Lead
                 {
@@ -110,11 +116,14 @@ public static class Seeder
             ("LD-SR-0016", "SANTA", -1, 16, TestDriveStatus.Done, "Khách TikTok check-in lái thử buổi chiều"),
             ("LD-SR-0017", "ELANTRA", -12, 9, TestDriveStatus.NoShow, "Khách bận đột xuất không đến theo lịch hẹn")
         };
+        var existingTdPairs = (await db.TestDrives.IgnoreQueryFilters()
+            .Where(t => t.OrgId == orgId).Select(t => new { t.LeadId, t.ModelId }).ToListAsync())
+            .Select(t => (t.LeadId, t.ModelId)).ToHashSet();
         foreach (var ts in tdSpecs)
         {
             if (leadsByCode.TryGetValue(ts.LeadCode, out var lead) && modelsByCode.TryGetValue(ts.ModelCode, out var model))
             {
-                if (!await db.TestDrives.IgnoreQueryFilters().AnyAsync(t => t.OrgId == orgId && t.LeadId == lead.Id && t.ModelId == model.Id))
+                if (existingTdPairs.Add((lead.Id, model.Id)))
                 {
                     db.TestDrives.Add(new TestDrive
                     {
@@ -143,9 +152,12 @@ public static class Seeder
             ("DL-SR-011", "LD-SR-0015", "CRETA", DealStatus.Delivered, 15_000_000m, 50_000_000m, PayMethod.Installment, "Techcombank", 420_000_000m, "KMHC851DFPU101110", "G4FL101110", "RLHCR101110", "Đỏ", "60K-311.10", 15),
             ("DL-SR-012", "LD-SR-0017", "ELANTRA", DealStatus.Cancelled, 10_000_000m, 0m, PayMethod.Cash, null, 0m, null, null, null, "Trắng", null, 11)
         };
+        var existingDealCodes = (await db.Deals.IgnoreQueryFilters()
+            .Where(d => d.OrgId == orgId).Select(d => d.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var ds in dealSpecs)
         {
-            if (await db.Deals.IgnoreQueryFilters().AnyAsync(d => d.OrgId == orgId && d.Code == ds.Code)) continue;
+            if (!existingDealCodes.Add(ds.Code)) continue;
             if (!leadsByCode.TryGetValue(ds.LeadCode, out var lead) || !modelsByCode.TryGetValue(ds.ModelCode, out var m)) continue;
 
             var price = m.ListPrice;
@@ -205,6 +217,13 @@ public static class Seeder
         Add("Deals", "WarrantyStampCode", "text");     // tích hợp MiniStamp
         Add("Deals", "LoyaltyInfo", "text");           // tích hợp MiniLoyalty
 
-        foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(string.Join(";\n", sql));
+        }
+        catch
+        {
+            foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+        }
     }
 }

@@ -1,0 +1,10 @@
+.git/
+bin/
+obj/
+clientapp/
+node_modules/
+MiniShowroom.Tests/
+*.db
+*.db-shm
+*.db-wal
+*.log
