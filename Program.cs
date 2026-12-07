@@ -44,23 +44,33 @@ builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
 var isPostgres = DbUtil.IsPostgres(conn);
+var seedState = "pending";
+string? seedError = null;
 if (isPostgres)
 {
     app.Lifetime.ApplicationStarted.Register(() =>
     {
         _ = Task.Run(async () =>
         {
+            seedState = "running";
             for (var attempt = 1; attempt <= 4; attempt++)
             {
                 try
                 {
                     using var scope = app.Services.CreateScope();
                     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+                    seedState = "ok";
+                    seedError = null;
                     Log.Information("MiniShowroom Postgres seed completed on attempt {Attempt}", attempt);
                     break;
                 }
                 catch (Exception ex)
                 {
+                    var inner = ex.InnerException ?? ex;
+                    seedState = $"error_attempt_{attempt}";
+                    seedError = inner is Npgsql.PostgresException pg
+                        ? $"PG {pg.SqlState} table={pg.TableName} col={pg.ColumnName} constraint={pg.ConstraintName}: {pg.MessageText}"
+                        : $"{inner.GetType().Name}: {(inner.Message.Length > 180 ? inner.Message[..180] : inner.Message)}";
                     Log.Error(ex, "MiniShowroom Postgres seed failed (attempt {Attempt}/4)", attempt);
                     if (attempt < 4) await Task.Delay(TimeSpan.FromSeconds(attempt * 3));
                 }
@@ -72,6 +82,7 @@ else
 {
     using var scope = app.Services.CreateScope();
     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    seedState = "ok";
 }
 
 app.UseFleetObs();
@@ -106,6 +117,7 @@ app.Use(async (ctx, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
+app.MapGet("/api/seed-status", () => Results.Ok(new { app = "minishowroom", provider = isPostgres ? "postgres" : "sqlite", seedState, seedError }));
 
 // API tiếp nhận lead từ web/landing page (form khách để lại thông tin)
 app.MapPost("/api/leads", async (LeadDto dto, IShowroomService svc) =>
