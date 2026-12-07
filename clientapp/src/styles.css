@@ -11,6 +11,11 @@ a { color: var(--brand); text-decoration: none; }
 .nav .brand { font-weight: 700; font-size: 18px; margin-right: 20px; }
 .nav a { color: #dbe7fb; padding: 8px 14px; border-radius: 8px; font-weight: 500; }
 .nav a.active, .nav a:hover { background: rgba(255,255,255,.15); color: #fff; }
+.nav .sp { flex: 1; }
+.btn.teal { background: #0f766e; border-color: #0f766e; color: #fff; }
+.btn.teal:hover { background: #115e59; border-color: #115e59; }
+.btn.nav-export { background: #0f766e; border-color: rgba(255,255,255,.35); color: #fff; white-space: nowrap; }
+.btn.nav-export:hover { background: #115e59; }
 .wrap { max-width: 1100px; margin: 22px auto; padding: 0 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
 .grid { display: grid; gap: 14px; }

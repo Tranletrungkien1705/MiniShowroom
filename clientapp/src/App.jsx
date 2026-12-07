@@ -20,6 +20,15 @@ function Field({ label, children }) { return <div style={{ flex: 1 }}><label>{la
 
 // ───────────────────────── Layout ─────────────────────────
 function Layout() {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const handleExportExcel = async () => {
+    setBusy(true)
+    setErr('')
+    try { await api.exportExcel() }
+    catch (e) { setErr(e.message) }
+    finally { setBusy(false) }
+  }
   return (
     <>
       <nav className="nav">
@@ -28,8 +37,15 @@ function Layout() {
         <NavLink to="/leads">Khách hàng</NavLink>
         <NavLink to="/deals">Thương vụ</NavLink>
         <NavLink to="/models">Mẫu xe</NavLink>
+        <div className="sp" />
+        <button className="btn sm nav-export" disabled={busy} onClick={handleExportExcel}>
+          {busy ? 'Đang xuất…' : 'Xuất Excel Showroom (.xlsx)'}
+        </button>
       </nav>
-      <div className="wrap"><Outlet /></div>
+      <div className="wrap">
+        {err && <Flash msg={{ ok: false, text: err }} />}
+        <Outlet />
+      </div>
     </>
   )
 }
@@ -272,29 +288,40 @@ function Deals() {
   const [rows, setRows] = useState([])
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState(null)
+  const [err, setErr] = useState('')
   const load = () => api.deals(status === '' ? null : Number(status)).then(r => setRows(r.data))
   useEffect(() => { load() }, [status])
   useEffect(() => {
     const p = new URLSearchParams(window.location.hash.split('?')[1] || '')
     if (p.get('open')) setOpen(Number(p.get('open')))
   }, [])
+  const printDeal = async (e, d) => {
+    e.stopPropagation()
+    setErr('')
+    try { await api.exportDealProposalPdf(d.id, d.code) }
+    catch (ex) { setErr(ex.message) }
+  }
   const DS = ['Báo giá', 'Đã cọc', 'Đã giao', 'Đã hủy']
   return (
     <>
       <div className="toolbar"><h1 style={{ margin: 0, flex: 'none' }}>Thương vụ</h1><div className="sp" />
         <select style={{ maxWidth: 180 }} value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">— Tất cả —</option>{DS.map((s, i) => <option key={i} value={i}>{s}</option>)}</select></div>
+      {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="card" style={{ padding: 0, overflow: 'auto' }}>
         <table>
-          <thead><tr><th>Mã</th><th>Khách</th><th>Xe</th><th className="right">Tổng lăn bánh</th><th className="right">Còn lại</th><th>VIN</th><th>Trạng thái</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Khách</th><th>Xe</th><th className="right">Tổng lăn bánh</th><th className="right">Còn lại</th><th>VIN</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
           <tbody>
             {rows.map(d => (
               <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(d.id)}>
                 <td>{d.code}</td><td>{d.leadName}</td><td>{d.modelName}</td>
                 <td className="right">{fmtMoney(d.totalPayable)}</td><td className="right">{fmtMoney(d.remaining)}</td>
                 <td>{d.vin || '—'}</td><td><Badge text={d.statusText} css={d.statusCss} /></td>
+                <td className="right">
+                  <button className="btn teal sm" onClick={e => printDeal(e, d)}>In Phiếu chốt Deal (.pdf)</button>
+                </td>
               </tr>))}
-            {rows.length === 0 && <tr><td colSpan={7} className="muted" style={{ padding: 20 }}>Không có thương vụ.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8} className="muted" style={{ padding: 20 }}>Không có thương vụ.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -334,6 +361,7 @@ function DealDetail({ id, onClose, onChanged }) {
       </dl>
       <div className="section-t">Thao tác</div>
       <div className="row" style={{ gap: 6 }}>
+        <button className="btn teal sm" onClick={() => api.exportDealProposalPdf(d.id, d.code).catch(e => flash(false, e.message))}>In Phiếu chốt Deal (.pdf)</button>
         {d.status === 0 && <button className="btn sm" onClick={() => act(1)}>Ghi nhận đặt cọc</button>}
         {d.status === 1 && !d.vin && <button className="btn ghost sm" onClick={() => setAssign(true)}>Gán xe (VIN)</button>}
         {d.status === 1 && <button className="btn sm" disabled={!d.vin} onClick={() => act(2)}>Giao xe</button>}
@@ -367,19 +395,27 @@ function AssignForm({ id, defColor, onClose, onSaved }) {
 function Models() {
   const [rows, setRows] = useState([])
   const [show, setShow] = useState(false)
+  const [err, setErr] = useState('')
   const load = () => api.models().then(r => setRows(r.data))
   useEffect(() => { load() }, [])
+  const printQuote = async (m) => {
+    setErr('')
+    try { await api.exportModelQuotePdf(m.id, m.code) }
+    catch (ex) { setErr(ex.message) }
+  }
   return (
     <>
       <div className="toolbar"><h1 style={{ margin: 0, flex: 1 }}>Mẫu xe</h1>
         <button className="btn sm" style={{ flex: 'none' }} onClick={() => setShow(true)}>+ Thêm mẫu</button></div>
+      {err && <Flash msg={{ ok: false, text: err }} />}
       <div className="card" style={{ padding: 0, overflow: 'auto' }}>
         <table>
-          <thead><tr><th>Mã</th><th>Tên</th><th>Phiên bản</th><th>Đời</th><th>Chỗ</th><th>Phân khúc</th><th className="right">Giá niêm yết</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Tên</th><th>Phiên bản</th><th>Đời</th><th>Chỗ</th><th>Phân khúc</th><th className="right">Giá niêm yết</th><th className="right">Thao tác</th></tr></thead>
           <tbody>{rows.map(m => (
             <tr key={m.id}><td>{m.code}</td><td>{m.name}</td><td>{m.variant || '—'}</td>
               <td>{m.modelYear || '—'}</td><td>{m.seats || '—'}</td><td>{m.segment || '—'}</td>
-              <td className="right">{fmtMoney(m.listPrice)}</td></tr>))}</tbody>
+              <td className="right">{fmtMoney(m.listPrice)}</td>
+              <td className="right"><button className="btn teal sm" onClick={() => printQuote(m)}>In Báo giá lăn bánh (.pdf)</button></td></tr>))}</tbody>
         </table>
       </div>
       {show && <ModelForm onClose={() => setShow(false)} onSaved={() => { setShow(false); load() }} />}
