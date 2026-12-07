@@ -9,7 +9,8 @@ namespace MiniShowroom.Controllers;
 public class HomeController : Controller
 {
     // SPA React là mặc định ở "/" (client-side). Màn Razor cũ vẫn còn tại /Legacy để đối chiếu.
-    public IActionResult Index() => Redirect("/index.html");
+    public IActionResult Index([FromServices] IWebHostEnvironment env)
+        => PhysicalFile(Path.Combine(env.WebRootPath, "index.html"), "text/html; charset=utf-8");
 }
 
 public class LegacyController(IShowroomService svc) : Controller
