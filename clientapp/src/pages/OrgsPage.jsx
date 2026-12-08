@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime } from '../api'
 import { Badge, Field, Flash } from '../components/Common'
+import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx'
 
 export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
   const [data, setData] = useState(null)
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [consentTier1, setConsentTier1] = useState(false)
+  const [consentTier2, setConsentTier2] = useState(true)
+  const [consentErr, setConsentErr] = useState(false)
 
   const load = () => api.orgs().then(r => setData(r.data)).catch(e => setErr(e.message))
   useEffect(() => { load() }, [orgVersion])
@@ -14,9 +18,19 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
   const handleCreate = async (e) => {
     e.preventDefault()
     if (!name.trim()) { setErr('Vui lòng nhập tên showroom / tổ chức.'); return }
+    if (!consentTier1) { setConsentErr(true); setErr('Cần tích xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng ký.'); return }
     setBusy(true); setErr('')
     try {
       const res = await api.registerOrg(name.trim())
+      await submitVinaConsent('', {
+        userId: String(res.data.orgId || name.trim()),
+        email: `${name.trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'showroom'}@minishowroom.vn`,
+        fullName: name.trim(),
+        role: 'QL Showroom',
+        systemCode: 'MiniShowroom',
+        consentProfileAndLogin: consentTier1,
+        consentPreferencesAndAiHistory: consentTier2
+      }).catch(() => {})
       await api.switchOrg(res.data.apiKey)
       setName('')
       notify(true, `Đã tạo và chuyển sang "${res.data.name}"`)
@@ -76,8 +90,18 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
             <Field label="Tên Showroom / Đại lý *">
               <input placeholder="VD: Showroom Cầu Giấy 3S" value={name} onChange={e => setName(e.target.value)} />
             </Field>
+            <div style={{ marginTop: 10 }}>
+              <VinaConsentCheckbox
+                consentProfileAndLogin={consentTier1}
+                consentPreferencesAndAiHistory={consentTier2}
+                onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false) }}
+                onChangeTier2={setConsentTier2}
+                showError={consentErr}
+                disabled={busy}
+              />
+            </div>
             <div style={{ marginTop: 12 }}>
-              <button className="btn" type="submit" disabled={busy}>+ Tạo &amp; Chuyển sang Showroom mới</button>
+              <button className="btn" type="submit" disabled={busy || !consentTier1}>+ Tạo &amp; Chuyển sang Showroom mới</button>
             </div>
           </form>
         </div>

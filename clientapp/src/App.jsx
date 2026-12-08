@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
 import { Flash, Toast } from './components/Common'
+import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
+import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import DashboardPage from './pages/DashboardPage'
 import LeadsPage from './pages/LeadsPage'
 import LeadDetailPage from './pages/LeadDetailPage'
@@ -65,6 +67,12 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [navSearch, setNavSearch] = useState('')
   const [err, setErr] = useState('')
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [cEmail, setCEmail] = useState('tvbh@showroom.vn')
+  const [cName, setCName] = useState('Nhân viên Showroom')
+  const [cTier1, setCTier1] = useState(false)
+  const [cTier2, setCTier2] = useState(true)
+  const [cBusy, setCBusy] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -157,6 +165,9 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
             <button type="button" className="btn sm nav-export-pdf" disabled={busyPdf} onClick={handleExportPdf}>
               {busyPdf ? 'Đang tạo PDF…' : 'In / Tải PDF'}
             </button>
+            <button type="button" className="btn sm ghost" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', borderColor: 'rgba(255,255,255,0.28)' }} onClick={() => setConsentOpen(true)}>
+              NĐ 13/2023
+            </button>
           </div>
         </div>
       </header>
@@ -211,6 +222,78 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
       </div>
 
       <Toast toast={toast} />
+
+      {consentOpen && (
+        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
+          <div className="vc-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Xác nhận Đồng thuận Dữ liệu NĐ 13/2023</h3>
+              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
+            </div>
+            <div className="row" style={{ marginBottom: 10 }}>
+              <div><label>Họ và tên *</label><input value={cName} onChange={e => setCName(e.target.value)} /></div>
+              <div><label>Email *</label><input type="email" value={cEmail} onChange={e => setCEmail(e.target.value)} /></div>
+            </div>
+            <VinaConsentCheckbox
+              consentProfileAndLogin={cTier1}
+              consentPreferencesAndAiHistory={cTier2}
+              onChangeTier1={setCTier1}
+              onChangeTier2={setCTier2}
+              showError={!cTier1}
+              disabled={cBusy}
+            />
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
+                Tải bản sao JSON
+              </a>
+              <button
+                type="button"
+                className="vc-btn vc-btn-primary"
+                disabled={cBusy || !cTier1}
+                onClick={async () => {
+                  setCBusy(true)
+                  try {
+                    await submitVinaConsent('', {
+                      email: cEmail,
+                      fullName: cName,
+                      role: 'TVBH',
+                      systemCode: 'MiniShowroom',
+                      consentProfileAndLogin: cTier1,
+                      consentPreferencesAndAiHistory: cTier2
+                    })
+                    notify(true, 'Đã ghi nhận đồng thuận NĐ 13/2023.')
+                    setConsentOpen(false)
+                  } catch (ex) {
+                    notify(false, ex.message)
+                  } finally {
+                    setCBusy(false)
+                  }
+                }}
+              >
+                {cBusy ? 'Đang lưu...' : 'Xác nhận lưu đồng thuận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <VinaCopilotDrawer
+        botName="ShowroomCopilot"
+        roleLabel="Lễ tân · TVBH · QL Showroom"
+        suggestedPrompts={[
+          'Kiểm tra xe lái thử và tồn showroom Tucson',
+          'Đặt lịch lái thử Accent cho anh Hùng 0903123456 ngày mai',
+          'Lập báo giá xe Santa Fe cho chị Lan 0912345678',
+          'Xem tỷ lệ chuyển đổi showroom'
+        ]}
+        welcomeMessage="Xin chào! Tôi là ShowroomCopilot của MiniShowroom. Tôi có thể kiểm tra xe lái thử & tồn VIN, đặt lịch lái thử hoặc lập báo giá lăn bánh (xác nhận trước khi ghi DB)."
+        onActionConfirmed={(data) => {
+          if (data?.entityCode) {
+            notify(true, `ShowroomCopilot đã thực thi (${data.entityCode}).`)
+            onOrgChanged()
+          }
+        }}
+      />
     </div>
   )
 }

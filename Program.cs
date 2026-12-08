@@ -8,6 +8,8 @@ using MiniShowroom.Data;
 using MiniShowroom.Models;
 using MiniShowroom.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -28,6 +30,42 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IShowroomService, ShowroomService>();
 builder.Services.AddScoped<IEnterpriseShowroomService, EnterpriseShowroomService>();
 builder.Services.AddScoped<IShowroomExportService, ShowroomExportService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IVinaCopilotTool, CheckDemoAndStockCarsTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateTestDriveDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreateQuotationDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, GetShowroomConversionKpiTool>();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = conn;
+    opts.SystemCode = "MiniShowroom";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "ShowroomCopilot",
+        SystemCode: "MiniShowroom",
+        RoleTitle: "Trợ lý Showroom 3S · Lễ tân, TVBH & QL Showroom",
+        WelcomeMessage: "Xin chào! Tôi là ShowroomCopilot của MiniShowroom. Tôi có thể kiểm tra xe lái thử & tồn VIN, đặt lịch lái thử hoặc lập báo giá lăn bánh (xác nhận trước khi lưu DB).",
+        SuggestedPrompts:
+        [
+            "Kiểm tra xe lái thử và tồn showroom Tucson",
+            "Đặt lịch lái thử Accent cho anh Hùng 0903123456 ngày mai",
+            "Lập báo giá xe Santa Fe cho chị Lan 0912345678",
+            "Xem tỷ lệ chuyển đổi showroom"
+        ],
+        SystemInstruction: "Ưu tiên kiểm tra xe Demo/VIN, đặt lịch lái thử, lập báo giá lăn bánh hoặc báo cáo chuyển đổi phễu Showroom.");
+    opts.ResolveActor = http =>
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            return VinaCopilotEndpoints.DefaultResolveActor(http, null);
+        }
+        return new CopilotActorContext(
+            UserId: "showroom-tvbh",
+            Email: null,
+            FullName: "TVBH Showroom",
+            Roles: ["TVBH"],
+            IpAddress: http.Connection.RemoteIpAddress?.ToString());
+    };
+});
 builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao xe
 
 // SSO chung: tin token MiniSSO (OIDC RS256).
@@ -174,6 +212,7 @@ app.MapPost("/api/import/models", async (List<ImportModelDto> rows, AppDbContext
 });
 
 app.MapControllers();
+app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 app.Run();
 
