@@ -20,44 +20,52 @@ import PaymentsPage from './pages/PaymentsPage'
 import LoansPage from './pages/LoansPage'
 import SystemIntegrationsPage from './pages/SystemIntegrationsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
+import VinHoldAndApprovalsPage from './pages/VinHoldAndApprovalsPage'
+import PlateRegistrationPage from './pages/PlateRegistrationPage'
+
+const TIER_1 = '1. Tiếp khách & Báo giá (B1–B2)'
+const TIER_2 = '2. Giữ VIN, Cọc & PDI (B3–B5)'
+const TIER_3 = '3. Biển số, Tài chính & BI (B6–B7)'
+const TIER_4 = '4. Master Data & Hệ thống (15)'
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Tổng quan Showroom', group: 'Tổng quan & BI' },
-  { path: '/reports', label: 'Báo cáo Enterprise BI (10)', group: 'Tổng quan & BI' },
+  { path: '/', label: 'Tổng quan Deal Desk (7 Bước)', group: TIER_1 },
+  { path: '/leads', label: 'B1 · Tiếp khách Showroom (Lead)', group: TIER_1 },
+  { path: '/test-drives', label: 'B1 · Lịch Lái thử Demo', group: TIER_1 },
+  { path: '/quotations', label: 'B2 · Báo giá Lăn bánh', group: TIER_1 },
+  { path: '/calculator', label: 'B2 · So sánh Trả góp NH', group: TIER_1 },
 
-  { path: '/leads', label: 'Khách hàng (Lead)', group: 'Phễu & Bán hàng' },
-  { path: '/test-drives', label: 'Lịch Lái thử', group: 'Phễu & Bán hàng' },
-  { path: '/quotations', label: 'Báo giá & Duyệt CK', group: 'Phễu & Bán hàng' },
-  { path: '/deals', label: 'Thương vụ & HĐMB', group: 'Phễu & Bán hàng' },
+  { path: '/vin-hold-approvals', label: 'B3 · Giữ VIN 48h & Duyệt CK', group: TIER_2 },
+  { path: '/deals', label: 'B4 · Thương vụ & HĐMB', group: TIER_2 },
+  { path: '/payments', label: 'B4 · Phiếu thu & VietQR', group: TIER_2 },
+  { path: '/handover', label: 'B5 · Đổi VIN, Phụ kiện & PDI', group: TIER_2 },
 
-  { path: '/payments', label: 'Phiếu thu & Đối soát', group: 'Tài chính & Bàn giao' },
-  { path: '/loans', label: 'Hồ sơ Vay Ngân hàng', group: 'Tài chính & Bàn giao' },
-  { path: '/handover', label: 'Kiểm tra PDI & Giao xe', group: 'Tài chính & Bàn giao' },
-  { path: '/calculator', label: 'Tính Lăn bánh & Trả góp', group: 'Tài chính & Bàn giao' },
+  { path: '/loans', label: 'B6 · Hồ sơ Vay & Giải ngân NH', group: TIER_3 },
+  { path: '/plate-registration', label: 'B6 · Thanh toán & Biển số TT79', group: TIER_3 },
+  { path: '/reports', label: 'B7 · Tuổi kho VIN & BI 10 Góc nhìn', group: TIER_3 },
 
-  { path: '/models', label: 'Mẫu xe & Thông số', group: 'Danh mục Master (12)' },
-  { path: '/masters/vehicles', label: 'Kho xe Thực tế (VIN)', group: 'Danh mục Master (12)' },
-  { path: '/masters/branches', label: 'Chi nhánh Showroom', group: 'Danh mục Master (12)' },
-  { path: '/masters/consultants', label: 'Tư vấn Bán hàng', group: 'Danh mục Master (12)' },
-  { path: '/masters/demo-vehicles', label: 'Đội xe Lái thử (Demo)', group: 'Danh mục Master (12)' },
-  { path: '/masters/customers', label: 'Khách hàng Master', group: 'Danh mục Master (12)' },
-  { path: '/masters/tax-rules', label: 'Biểu thuế LPTB & Biển số', group: 'Danh mục Master (12)' },
-  { path: '/masters/accessories', label: 'Gói Phụ kiện 3S', group: 'Danh mục Master (12)' },
-  { path: '/masters/promotions', label: 'Khuyến mãi & Ngân sách', group: 'Danh mục Master (12)' },
-  { path: '/masters/banks', label: 'Ngân hàng Đối tác', group: 'Danh mục Master (12)' },
-  { path: '/masters/reason-codes', label: 'Mã Lý do Mất khách/Hủy', group: 'Danh mục Master (12)' },
-  { path: '/masters/trade-ins', label: 'Thẩm định Xe cũ (Trade-in)', group: 'Danh mục Master (12)' },
-
-  { path: '/orgs', label: 'Quản lý Showroom (Tenant)', group: 'Hệ thống & Tuân thủ' },
-  { path: '/system/integrations', label: 'Outbox Tích hợp Fleet', group: 'Hệ thống & Tuân thủ' },
-  { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: 'Hệ thống & Tuân thủ' }
+  { path: '/models', label: 'Mẫu xe & Thông số', group: TIER_4 },
+  { path: '/masters/vehicles', label: 'Kho xe Thực tế (VIN)', group: TIER_4 },
+  { path: '/masters/branches', label: 'Chi nhánh Showroom', group: TIER_4 },
+  { path: '/masters/consultants', label: 'Tư vấn Bán hàng', group: TIER_4 },
+  { path: '/masters/demo-vehicles', label: 'Đội xe Lái thử (Demo)', group: TIER_4 },
+  { path: '/masters/customers', label: 'Khách hàng Master', group: TIER_4 },
+  { path: '/masters/tax-rules', label: 'Biểu thuế LPTB & Biển số', group: TIER_4 },
+  { path: '/masters/accessories', label: 'Gói Phụ kiện 3S', group: TIER_4 },
+  { path: '/masters/promotions', label: 'Khuyến mãi & Ngân sách', group: TIER_4 },
+  { path: '/masters/banks', label: 'Ngân hàng Đối tác', group: TIER_4 },
+  { path: '/masters/reason-codes', label: 'Mã Lý do Mất khách/Hủy', group: TIER_4 },
+  { path: '/masters/trade-ins', label: 'Thẩm định Xe cũ (Trade-in)', group: TIER_4 },
+  { path: '/orgs', label: 'Quản lý Showroom (Tenant)', group: TIER_4 },
+  { path: '/system/integrations', label: 'Outbox Tích hợp Fleet', group: TIER_4 },
+  { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4 }
 ]
 
 const TOP_TABS = [
-  { path: '/', label: 'Tổng quan & BI' },
-  { path: '/leads', label: 'Phễu & Bán hàng' },
-  { path: '/handover', label: 'Tài chính & Giao xe' },
-  { path: '/masters/vehicles', label: 'Master Data (12)' }
+  { path: '/', label: '1. Tiếp khách & BG (B1–B2)' },
+  { path: '/vin-hold-approvals', label: '2. Giữ VIN & PDI (B3–B5)' },
+  { path: '/plate-registration', label: '3. Biển số & BI (B6–B7)' },
+  { path: '/masters/vehicles', label: '4. Master Data (12+)' }
 ]
 
 function Layout({ orgState, onOrgChanged, toast, notify }) {
@@ -66,6 +74,7 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [navSearch, setNavSearch] = useState('')
+  const [masterExpanded, setMasterExpanded] = useState(false)
   const [err, setErr] = useState('')
   const [consentOpen, setConsentOpen] = useState(false)
   const [cEmail, setCEmail] = useState('tvbh@showroom.vn')
@@ -140,10 +149,10 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
             <NavLink key={t.path} to={t.path} className={() => {
               const p = location.pathname
               const active =
-                (t.path === '/' && (p === '/' || p === '/reports')) ||
-                (t.path === '/leads' && ['/leads', '/test-drives', '/quotations', '/deals'].some(x => p.startsWith(x))) ||
-                (t.path === '/handover' && ['/payments', '/loans', '/handover', '/calculator'].some(x => p.startsWith(x))) ||
-                (t.path === '/masters/vehicles' && (p.startsWith('/masters') || p === '/models'))
+                (t.path === '/' && ['/', '/leads', '/test-drives', '/quotations', '/calculator'].some(x => p === x || (x !== '/' && p.startsWith(x)))) ||
+                (t.path === '/vin-hold-approvals' && ['/vin-hold-approvals', '/deals', '/payments', '/handover'].some(x => p.startsWith(x))) ||
+                (t.path === '/plate-registration' && ['/loans', '/plate-registration', '/reports'].some(x => p.startsWith(x))) ||
+                (t.path === '/masters/vehicles' && (p.startsWith('/masters') || p === '/models' || p === '/orgs' || p.startsWith('/system')))
               return active ? 'active' : ''
             }}>
               {t.label}
@@ -186,17 +195,34 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
           </div>
 
           <div className="sr-subnav">
-            {groupedNav.map(grp => (
-              <div key={grp.group}>
-                <div className="sr-nav-group">{grp.group}</div>
-                {grp.items.map(item => (
-                  <NavLink key={item.path} to={item.path} end={item.path === '/'} className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`} title={item.label}>
-                    <span className="sr-sublink-dot" />
-                    <span>{item.label}</span>
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            {groupedNav.map(grp => {
+              const isTier4 = grp.group === TIER_4
+              const isExpanded = !isTier4 || masterExpanded || Boolean(navSearch.trim()) ||
+                location.pathname.startsWith('/masters') || location.pathname === '/models' || location.pathname === '/orgs' || location.pathname.startsWith('/system')
+              return (
+                <div key={grp.group}>
+                  {isTier4 ? (
+                    <button
+                      type="button"
+                      className="sr-nav-group"
+                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 8 }}
+                      onClick={() => setMasterExpanded(v => !v)}
+                    >
+                      <span>{grp.group}</span>
+                      <span>{isExpanded ? '▾' : '▸'}</span>
+                    </button>
+                  ) : (
+                    <div className="sr-nav-group">{grp.group}</div>
+                  )}
+                  {isExpanded && grp.items.map(item => (
+                    <NavLink key={item.path} to={item.path} end={item.path === '/'} className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`} title={item.label}>
+                      <span className="sr-sublink-dot" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         </aside>
 
@@ -279,6 +305,7 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
 
       <VinaCopilotDrawer
         botName="ShowroomCopilot"
+        providerLabel="Gemini 3.5 Flash"
         roleLabel="Lễ tân · TVBH · QL Showroom"
         suggestedPrompts={[
           'Kiểm tra xe lái thử và tồn showroom Tucson',
@@ -326,9 +353,11 @@ export default function App() {
         <Route path="leads/:id" element={<LeadDetailPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="test-drives" element={<TestDrivesPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="quotations" element={<QuotationsPage orgVersion={orgVersion} notify={notify} />} />
+        <Route path="vin-hold-approvals" element={<VinHoldAndApprovalsPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="deals" element={<DealsPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="payments" element={<PaymentsPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
+        <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
         <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />

@@ -117,6 +117,10 @@ public interface IEnterpriseShowroomService
     Task<EnterprisePaged<AuditLog>> ListAuditLogsAsync(string? entityType, string? q, int page = 1, int pageSize = 25);
 
     Task<EnterpriseBiReport> GetEnterpriseBiReportAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null);
+    Task<object> GetWorkflowLiveCountsAsync();
+    Task<(bool ok, string msg, VehicleUnit? unit)> ReserveVehicle48hAsync(int vehicleId, int? dealId, string? note, string? actor);
+    Task<(bool ok, string msg, VehicleUnit? unit)> ReleaseVehicleHoldAsync(int vehicleId, string? actor);
+    Task<(bool ok, string msg, Deal? deal)> RegisterDealPlateAsync(int dealId, string licensePlate, string? einvoiceNo, string? actor);
 }
 
 public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext tenant, IShowroomService showroomSvc, IHttpClientFactory httpFactory) : IEnterpriseShowroomService
@@ -1134,5 +1138,106 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
             taxRows.Sum(x => x.RegistrationFee),
             outbox.Count(o => o.Status == "Sent"),
             outbox.Count(o => o.Status == "Failed"));
+    }
+
+    public async Task<object> GetWorkflowLiveCountsAsync()
+    {
+        var activeLeads = await db.Leads.CountAsync(l => l.Stage != LeadStage.Delivered && l.Stage != LeadStage.Lost);
+        var scheduledTd = await db.TestDrives.CountAsync(t => t.Status == TestDriveStatus.Scheduled);
+        var quotesTotal = await db.ShowroomQuotations.CountAsync();
+        var quotesPending = await db.ShowroomQuotations.CountAsync(q => q.ApprovalStatus == "PendingManager" || q.ApprovalStatus == "PendingDirector");
+        var vinReserved = await db.VehicleUnits.CountAsync(v => v.Status == "Reserved");
+        var vinInStock = await db.VehicleUnits.CountAsync(v => v.Status == "InStock");
+        var paymentsPending = await db.PaymentReceipts.CountAsync(p => p.VerificationStatus != "Verified");
+        var dealsOpen = await db.Deals.Where(d => d.Status == DealStatus.Quoted || d.Status == DealStatus.Deposited).Include(d => d.HandoverChecklist).ToListAsync();
+        var handoverPending = dealsOpen.Count(d => d.HandoverChecklist == null || d.HandoverChecklist.PdiPassedCount < d.HandoverChecklist.PdiTotalCount || !d.HandoverChecklist.VinVerified);
+        var platePending = dealsOpen.Count(d => string.IsNullOrWhiteSpace(d.LicensePlate) || d.Remaining > 0);
+        var deliveredCount = await db.Deals.CountAsync(d => d.Status == DealStatus.Delivered);
+        var agingOver60 = await db.VehicleUnits.CountAsync(v => v.Status != "Delivered" && v.ArrivalDate <= DateTime.Today.AddDays(-60));
+
+        return new
+        {
+            b1Count = activeLeads + scheduledTd,
+            b1TestDrives = scheduledTd,
+            b2Count = quotesTotal,
+            b3Pending = quotesPending,
+            b3Reserved = vinReserved,
+            b3InStock = vinInStock,
+            b4Count = dealsOpen.Count,
+            b4PaymentsPending = paymentsPending,
+            b5PendingPdi = handoverPending,
+            b6PendingPlate = platePending,
+            b7Delivered = deliveredCount,
+            b7AgingOver60 = agingOver60
+        };
+    }
+
+    public async Task<(bool ok, string msg, VehicleUnit? unit)> ReserveVehicle48hAsync(int vehicleId, int? dealId, string? note, string? actor)
+    {
+        var unit = await db.VehicleUnits.FirstOrDefaultAsync(v => v.Id == vehicleId);
+        if (unit is null) return (false, "Không tìm thấy xe VIN trong kho.", null);
+        if (unit.Status is "Delivered" or "Damaged")
+            return (false, $"Xe {unit.Vin} đang ở trạng thái {unit.Status}, không thể giữ chỗ 48h.", unit);
+
+        Deal? deal = null;
+        if (dealId is > 0)
+        {
+            deal = await db.Deals.FirstOrDefaultAsync(d => d.Id == dealId.Value);
+            if (deal is null) return (false, "Không tìm thấy thương vụ liên kết.", unit);
+            unit.ReservedDealId = deal.Id;
+            unit.ReservedDealCode = deal.Code;
+            if (string.IsNullOrWhiteSpace(deal.Vin))
+            {
+                deal.Vin = unit.Vin;
+                deal.EngineNo = unit.EngineNo ?? deal.EngineNo;
+                deal.ChassisNo = unit.ChassisNo ?? deal.ChassisNo;
+                deal.Color = unit.ExteriorColor;
+            }
+        }
+
+        unit.Status = "Reserved";
+        var expiry = DateTime.Now.AddHours(48);
+        unit.Note = $"Giữ chỗ 48h đến {expiry:dd/MM HH:mm}" + (string.IsNullOrWhiteSpace(note) ? "" : $" · {note.Trim()}");
+        Audit("VehicleUnit", unit.Vin, "Reserve48h", "InStock", "Reserved", actor ?? "Giám đốc SR",
+            $"Giữ chỗ VIN {unit.Vin} 48h {(deal != null ? $"cho Deal {deal.Code}" : "")} đến {expiry:dd/MM/yyyy HH:mm}");
+        await db.SaveChangesAsync();
+        return (true, $"Đã giữ chỗ VIN {unit.Vin} trong 48 giờ (đến {expiry:dd/MM HH:mm}).", unit);
+    }
+
+    public async Task<(bool ok, string msg, VehicleUnit? unit)> ReleaseVehicleHoldAsync(int vehicleId, string? actor)
+    {
+        var unit = await db.VehicleUnits.FirstOrDefaultAsync(v => v.Id == vehicleId);
+        if (unit is null) return (false, "Không tìm thấy xe VIN.", null);
+        var prev = unit.Status;
+        unit.Status = "InStock";
+        unit.ReservedDealId = null;
+        unit.ReservedDealCode = null;
+        unit.Note = "Đã giải phóng giữ chỗ về kho InStock";
+        Audit("VehicleUnit", unit.Vin, "ReleaseHold", prev, "InStock", actor ?? "Giám đốc SR", $"Nhả giữ chỗ VIN {unit.Vin}");
+        await db.SaveChangesAsync();
+        return (true, $"Đã nhả giữ chỗ VIN {unit.Vin} về kho sẵn bán.", unit);
+    }
+
+    public async Task<(bool ok, string msg, Deal? deal)> RegisterDealPlateAsync(int dealId, string licensePlate, string? einvoiceNo, string? actor)
+    {
+        if (string.IsNullOrWhiteSpace(licensePlate))
+            return (false, "Vui lòng nhập Biển số đăng ký.", null);
+        var deal = await db.Deals.Include(d => d.HandoverChecklist).FirstOrDefaultAsync(d => d.Id == dealId);
+        if (deal is null) return (false, "Không tìm thấy thương vụ.", null);
+
+        var plate = licensePlate.Trim().ToUpperInvariant();
+        deal.LicensePlate = plate;
+        if (!string.IsNullOrWhiteSpace(einvoiceNo))
+        {
+            deal.EinvoiceNo = einvoiceNo.Trim().ToUpperInvariant();
+            if (deal.HandoverChecklist != null)
+            {
+                deal.HandoverChecklist.EinvoiceNo = deal.EinvoiceNo;
+                deal.HandoverChecklist.EinvoiceIssued = true;
+            }
+        }
+        Audit("Deal", deal.Code, "RegisterPlate", null, plate, actor ?? "Kế toán", $"Cập nhật biển số {plate} & HĐĐT {deal.EinvoiceNo ?? "—"} cho {deal.Code}");
+        await db.SaveChangesAsync();
+        return (true, $"Đã cập nhật biển số {plate} cho thương vụ {deal.Code}.", deal);
     }
 }

@@ -154,6 +154,24 @@ export default function PaymentsPage({ orgVersion, notify }) {
               <Field label="Mã tham chiếu FT / RefNo"><input value={form.bankRefNo} onChange={e => setForm({ ...form, bankRefNo: e.target.value })} placeholder="VD: FT2603001" /></Field>
             </div>
             <Field label="Ghi chú"><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+            {(form.paymentMethod === 'VietQR' || form.paymentMethod === 'Chuyển khoản NH') && (
+              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 12, display: 'flex', gap: 12, alignItems: 'center', marginTop: 10 }}>
+                <svg width="62" height="62" viewBox="0 0 64 64" aria-label="VietQR Showroom">
+                  <rect width="64" height="64" rx="6" fill="#fff" stroke="#0284c7" strokeWidth="2" />
+                  <rect x="8" y="8" width="16" height="16" fill="#0f172a" />
+                  <rect x="40" y="8" width="16" height="16" fill="#0f172a" />
+                  <rect x="8" y="40" width="16" height="16" fill="#0f172a" />
+                  <rect x="28" y="28" width="8" height="8" fill="#0284c7" />
+                  <rect x="40" y="34" width="14" height="6" fill="#0f172a" />
+                  <rect x="30" y="42" width="18" height="14" fill="#0f172a" />
+                </svg>
+                <div style={{ fontSize: 12 }}>
+                  <div style={{ fontWeight: 700, color: '#0369a1' }}>Mã VietQR Thu cọc Showroom 3S</div>
+                  <div>Techcombank · STK: <strong>1903888999002</strong></div>
+                  <div>Số tiền: <strong>{fmtMoney(Number(form.amount) || 0)}</strong> · Nội dung: <strong>COC {deals.find(d => String(d.id) === String(form.dealId))?.code || 'DEAL'}</strong></div>
+                </div>
+              </div>
+            )}
             <div className="actions" style={{ marginTop: 14 }}>
               <button type="button" className="btn gray sm" onClick={() => setCreateOpen(false)}>Hủy</button>
               <button type="submit" className="btn sm">Lưu Phiếu thu</button>

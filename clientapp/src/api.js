@@ -85,8 +85,14 @@ export const api = {
 
   // Dashboard & BI
   dashboard: () => req('/dashboard'),
+  workflowCounts: () => req('/workflow/counts'),
   conversionFunnelReport: (params) => req(`/reports/conversion-funnel${buildQuery(params)}`),
   enterpriseBi: (params) => req(`/reports/enterprise-bi${buildQuery(params)}`),
+
+  // VIN Hold 48h & Plate Registration
+  reserveVin48h: (id, b) => req(`/vehicles/${id}/reserve-48h`, { method: 'POST', body: b }),
+  releaseVinHold: (id, approver = 'Giám đốc SR') => req(`/vehicles/${id}/release-hold`, { method: 'POST', body: { approver } }),
+  registerDealPlate: (dealId, b) => req(`/deals/${dealId}/register-plate`, { method: 'POST', body: b }),
 
   // Models CRUD
   models: (activeOnly = false, params = {}) => req(`/models${buildQuery({ activeOnly, ...params })}`),

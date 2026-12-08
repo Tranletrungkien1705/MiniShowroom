@@ -216,4 +216,40 @@ public sealed class Wave2And3EnterpriseTests : IClassFixture<ExportEndpointsTest
         Assert.True(biPdf.Length > 1000);
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(biPdf, 0, 5));
     }
+
+    [Fact]
+    public async Task WorkflowCounts_ReserveVin48h_And_RegisterPlate_WorkEndToEnd()
+    {
+        var wfResp = await _client.GetAsync("/api/v1/workflow/counts");
+        Assert.Equal(HttpStatusCode.OK, wfResp.StatusCode);
+        var wfJson = await wfResp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(wfJson.TryGetProperty("b1Count", out _));
+        Assert.True(wfJson.TryGetProperty("b7Delivered", out _));
+
+        var vUnit = await _client.PostAsJsonAsync("/api/v1/masters/vehicles", new
+        {
+            vin = "KMH-HOLD48H-001",
+            modelCode = "TUC",
+            modelName = "Hyundai Tucson",
+            branchCode = "SR-HN-01",
+            status = "InStock",
+            pdiStatus = "Passed"
+        });
+        Assert.Equal(HttpStatusCode.OK, vUnit.StatusCode);
+        var unitId = (await vUnit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var holdResp = await _client.PostAsJsonAsync($"/api/v1/vehicles/{unitId}/reserve-48h", new { note = "Khách giữ chỗ 48h" });
+        Assert.Equal(HttpStatusCode.OK, holdResp.StatusCode);
+        Assert.Equal("Reserved", (await holdResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unit").GetProperty("status").GetString());
+
+        var relResp = await _client.PostAsJsonAsync($"/api/v1/vehicles/{unitId}/release-hold", new { approver = "Giám đốc SR" });
+        Assert.Equal(HttpStatusCode.OK, relResp.StatusCode);
+        Assert.Equal("InStock", (await relResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unit").GetProperty("status").GetString());
+
+        var dealsPage = await _client.GetFromJsonAsync<JsonElement>("/api/v1/deals?page=1&pageSize=5");
+        var dealId = dealsPage.GetProperty("items")[0].GetProperty("id").GetInt32();
+        var plateResp = await _client.PostAsJsonAsync($"/api/v1/deals/{dealId}/register-plate", new { licensePlate = "30K-998.88", einvoiceNo = "0000998" });
+        Assert.Equal(HttpStatusCode.OK, plateResp.StatusCode);
+        Assert.Equal("30K-998.88", (await plateResp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("licensePlate").GetString());
+    }
 }

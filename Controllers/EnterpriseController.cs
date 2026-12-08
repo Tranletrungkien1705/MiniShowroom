@@ -368,6 +368,31 @@ public class EnterpriseController(IEnterpriseShowroomService entSvc, IShowroomEx
     [HttpGet("reports/enterprise-bi")]
     public async Task<IActionResult> EnterpriseBi([FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] string? salesPerson = null)
         => Ok(await entSvc.GetEnterpriseBiReportAsync(from, to, salesPerson));
+
+    [HttpGet("workflow/counts")]
+    public async Task<IActionResult> WorkflowCounts()
+        => Ok(await entSvc.GetWorkflowLiveCountsAsync());
+
+    [HttpPost("vehicles/{id:int}/reserve-48h")]
+    public async Task<IActionResult> Reserve48h(int id, [FromBody] ReserveVinReq? req = null)
+    {
+        var (ok, msg, unit) = await entSvc.ReserveVehicle48hAsync(id, req?.DealId, req?.Note, req?.Actor);
+        return ok ? Ok(new { ok, msg, unit }) : BadRequest(new { ok, error = msg });
+    }
+
+    [HttpPost("vehicles/{id:int}/release-hold")]
+    public async Task<IActionResult> ReleaseHold(int id, [FromBody] ApproveReq? req = null)
+    {
+        var (ok, msg, unit) = await entSvc.ReleaseVehicleHoldAsync(id, req?.Approver);
+        return ok ? Ok(new { ok, msg, unit }) : BadRequest(new { ok, error = msg });
+    }
+
+    [HttpPost("deals/{id:int}/register-plate")]
+    public async Task<IActionResult> RegisterPlate(int id, [FromBody] RegisterPlateReq req)
+    {
+        var (ok, msg, deal) = await entSvc.RegisterDealPlateAsync(id, req.LicensePlate, req.EinvoiceNo, req.Actor);
+        return ok ? Ok(new { ok, msg, licensePlate = deal?.LicensePlate, einvoiceNo = deal?.EinvoiceNo }) : BadRequest(new { ok, error = msg });
+    }
 }
 
 public sealed record SwapVinReq(string NewVin, string Reason, string? Actor = null);
@@ -377,3 +402,5 @@ public sealed record RejectReq(string Reason);
 public sealed record CreatePaymentReq(string ReceiptType, string PaymentMethod, decimal Amount, string? BankRefNo = null, string? Note = null);
 public sealed record CreateLoanReq(int DealId, string BankCode, decimal LoanAmount, int TermMonths = 60, decimal? InterestRatePct = null, string? Note = null);
 public sealed record LoanTransitionReq(string Status, string? GuaranteeNo = null, string? RejectReason = null, string? Note = null);
+public sealed record ReserveVinReq(int? DealId = null, string? Note = null, string? Actor = null);
+public sealed record RegisterPlateReq(string LicensePlate, string? EinvoiceNo = null, string? Actor = null);

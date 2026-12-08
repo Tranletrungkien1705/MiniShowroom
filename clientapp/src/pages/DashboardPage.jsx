@@ -1,20 +1,128 @@
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
+import { VinaWorkflowMap } from '../vinacore-ui/index.js'
 
 export default function DashboardPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [d, setD] = useState(null)
+  const [wf, setWf] = useState(null)
   const [cache, setCache] = useState('')
+
   useEffect(() => {
-    api.dashboard().then(r => { setD(r.data); setCache(r.cache || '') })
+    Promise.all([
+      api.dashboard(),
+      api.workflowCounts().catch(() => ({ data: null }))
+    ]).then(([dashRes, wfRes]) => {
+      setD(dashRes.data)
+      setCache(dashRes.cache || '')
+      setWf(wfRes?.data || null)
+    })
   }, [orgVersion])
 
   if (!d) return <p className="muted">Đang tải tổng quan showroom…</p>
   const funnelList = d.enterpriseFunnel?.length ? d.enterpriseFunnel : d.funnel
   const maxF = Math.max(1, ...funnelList.map(f => f.count))
 
+  const b3Total = (wf?.b3Pending || 0) + (wf?.b3Reserved || 0)
+  const workflowSteps = [
+    {
+      id: 'B1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Tiếp khách Showroom & Lái thử',
+      subtitle: 'Ghi nhận Walk-in/Hotline, điều xe Demo & lưu GPLX/CSAT lái thử',
+      role: 'TVBH',
+      count: wf?.b1Count ?? (d.active + d.testDrivesWeek),
+      countLabel: 'khách/lịch',
+      status: 'ok',
+      route: '/leads'
+    },
+    {
+      id: 'B2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Báo giá & So sánh Trả góp',
+      subtitle: 'Tính giá lăn bánh LPTB VN 2026 & mô phỏng lịch trả góp ngân hàng',
+      role: 'TVBH',
+      count: wf?.b2Count ?? d.leads,
+      countLabel: 'báo giá',
+      status: 'ok',
+      route: '/quotations'
+    },
+    {
+      id: 'B3',
+      stepNo: 3,
+      phase: 'approve',
+      title: 'Giữ chỗ VIN 48h & Duyệt Giảm giá',
+      subtitle: 'Giữ khung VIN 48h cho khách & phê duyệt chiết khấu vượt ngưỡng',
+      role: 'Giám đốc SR',
+      pendingCount: b3Total,
+      countLabel: 'giữ/duyệt',
+      status: (wf?.b3Pending || 0) > 0 ? 'warn' : 'ok',
+      route: '/vin-hold-approvals'
+    },
+    {
+      id: 'B4',
+      stepNo: 4,
+      phase: 'process',
+      title: 'Hợp đồng & Thu cọc VietQR',
+      subtitle: 'Chốt HĐMB, sinh mã VietQR thu cọc & đối soát tiền về thực tế',
+      role: 'Thu ngân',
+      count: wf?.b4Count ?? d.dealsOpen,
+      pendingCount: wf?.b4PaymentsPending || 0,
+      countLabel: 'hồ sơ',
+      status: (wf?.b4PaymentsPending || 0) > 0 ? 'warn' : 'ok',
+      route: '/payments'
+    },
+    {
+      id: 'B5',
+      stepNo: 5,
+      phase: 'process',
+      title: 'Đổi VIN / Lắp Phụ kiện & PDI',
+      subtitle: 'Đổi VIN linh hoạt, kiểm đếm gói phụ kiện 3S & 12 hạng mục PDI',
+      role: 'Kỹ thuật',
+      pendingCount: wf?.b5PendingPdi ?? d.dealsOpen,
+      countLabel: 'chờ PDI',
+      status: (wf?.b5PendingPdi || 0) > 0 ? 'warn' : 'ok',
+      route: '/handover'
+    },
+    {
+      id: 'B6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Thanh toán Đủ & Đăng ký Biển số',
+      subtitle: 'Thu đủ đối ứng, giải ngân NH, xuất HĐĐT TT78 & bấm biển TT79',
+      role: 'Kế toán',
+      pendingCount: wf?.b6PendingPlate ?? 0,
+      countLabel: 'chờ biển',
+      status: (wf?.b6PendingPlate || 0) > 0 ? 'warn' : 'ok',
+      route: '/plate-registration'
+    },
+    {
+      id: 'B7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Lễ Giao xe & Báo cáo Tuổi kho VIN',
+      subtitle: 'Hoàn tất lễ bàn giao xe, đồng bộ Fleet & giám sát tuổi kho >60d',
+      role: 'Quản lý',
+      count: wf?.b7Delivered ?? 0,
+      countLabel: 'xe giao',
+      status: (wf?.b7AgingOver60 || 0) > 0 ? 'danger' : 'ok',
+      route: '/reports'
+    }
+  ]
+
   return (
     <>
+      <VinaWorkflowMap
+        title="Luồng Deal Desk Showroom 3S (7 Bước Đầu – Cuối)"
+        subtitle="Theo dõi số liệu sống từ lúc tiếp khách đến lễ giao xe & tuổi kho VIN · Bấm từng bước để xử lý trực tiếp."
+        steps={workflowSteps}
+        activeStepId="B1"
+        onSelectStep={(step) => step?.route && navigate(step.route)}
+      />
+
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Tổng quan bán hàng Showroom {cache && <span className="pill">cache: {cache}</span>}</h1>
         <div className="sp" />
@@ -51,33 +159,33 @@ export default function DashboardPage({ orgVersion, notify }) {
         </div>
 
         <div className="card">
-          <h2>Truy cập nhanh quy trình Pro Tier</h2>
+          <h2>Truy cập nhanh quy trình Deal Desk</h2>
           <div className="grid" style={{ gap: 10 }}>
-            <Link to="/leads" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link to="/vin-hold-approvals" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
               <div style={{ flex: 1 }}>
-                <strong>1. Phễu Khách hàng &amp; Chuyển giai đoạn</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Quản lý 7 bước bán xe chuẩn, bắt buộc lý do khi mất khách/hủy, phân trang 15/25/50.</div>
+                <strong>B3 · Giữ chỗ VIN 48h &amp; Duyệt Giảm giá</strong>
+                <div className="muted" style={{ fontSize: 12.5 }}>Giữ số VIN 48h cho khách &amp; duyệt báo giá vượt ngưỡng TVBH.</div>
               </div>
               <span className="pill">Mở →</span>
             </Link>
-            <Link to="/test-drives" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link to="/payments" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
               <div style={{ flex: 1 }}>
-                <strong>2. Điều phối Lịch Lái thử Toàn Showroom</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Ghi nhận GPLX, ODO, CSAT, cập nhật Hoàn thành / Không đến / Hủy.</div>
-              </div>
-              <span className="pill">Mở →</span>
-            </Link>
-            <Link to="/calculator" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div style={{ flex: 1 }}>
-                <strong>3. Công cụ Tính Lăn bánh VN 2026 &amp; Trả góp</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>LPTB 12%/10%/0% xe điện BEV, biển số 20tr/1tr/200k, bảng trả nợ &amp; xuất PDF/Excel.</div>
+                <strong>B4 · Thu cọc VietQR &amp; Đối soát Ngân hàng</strong>
+                <div className="muted" style={{ fontSize: 12.5 }}>Sinh mã VietQR thu cọc &amp; mở khóa DepositCleared trên PDI.</div>
               </div>
               <span className="pill">Mở →</span>
             </Link>
             <Link to="/handover" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
               <div style={{ flex: 1 }}>
-                <strong>4. Biên bản PDI 12 hạng mục &amp; Bàn giao xe</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Chặn giao xe khi thiếu VIN/PDI/Cọc/HĐĐT TT78 + sơ đồ tích hợp 5 app.</div>
+                <strong>B5 · Đổi VIN, Lắp Phụ kiện &amp; PDI 12 hạng mục</strong>
+                <div className="muted" style={{ fontSize: 12.5 }}>Đổi VIN nhanh, chọn gói phụ kiện 3S &amp; kiểm tra PDI trước giao.</div>
+              </div>
+              <span className="pill">Mở →</span>
+            </Link>
+            <Link to="/plate-registration" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <div style={{ flex: 1 }}>
+                <strong>B6 · Thanh toán Đủ &amp; Đăng ký Biển số TT79</strong>
+                <div className="muted" style={{ fontSize: 12.5 }}>Tất toán công nợ, kiểm tra LPTB, HĐĐT TT78 &amp; cập nhật biển số.</div>
               </div>
               <span className="pill">Mở →</span>
             </Link>

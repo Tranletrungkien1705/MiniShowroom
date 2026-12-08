@@ -43,7 +43,7 @@ builder.Services.AddVinaCorePlatform(opts =>
         BotName: "ShowroomCopilot",
         SystemCode: "MiniShowroom",
         RoleTitle: "Trợ lý Showroom 3S · Lễ tân, TVBH & QL Showroom",
-        WelcomeMessage: "Xin chào! Tôi là ShowroomCopilot của MiniShowroom. Tôi có thể kiểm tra xe lái thử & tồn VIN, đặt lịch lái thử hoặc lập báo giá lăn bánh (xác nhận trước khi lưu DB).",
+        WelcomeMessage: "Xin chào! Tôi là ShowroomCopilot (Gemini 3.5 Flash AI v1.2.0) của MiniShowroom. Tôi hỗ trợ trọn 7 bước Deal Desk: Tiếp khách & Lái thử → Báo giá & Trả góp → Giữ VIN 48h & Duyệt giảm giá → HĐMB & Thu cọc VietQR → Đổi VIN/Phụ kiện & PDI → Thanh toán đủ & Biển số → Giao xe & Tuổi kho VIN.",
         SuggestedPrompts:
         [
             "Kiểm tra xe lái thử và tồn showroom Tucson",
@@ -51,7 +51,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             "Lập báo giá xe Santa Fe cho chị Lan 0912345678",
             "Xem tỷ lệ chuyển đổi showroom"
         ],
-        SystemInstruction: "Ưu tiên kiểm tra xe Demo/VIN, đặt lịch lái thử, lập báo giá lăn bánh hoặc báo cáo chuyển đổi phễu Showroom.");
+        SystemInstruction: "Bạn vận hành theo Luồng Showroom Deal Desk 7 bước (B1 Tiếp khách & Lái thử -> B2 Báo giá & So sánh trả góp -> B3 Giữ chỗ VIN 48h & Duyệt giảm giá -> B4 HĐMB & Thu cọc VietQR -> B5 Đổi VIN/Phụ kiện & PDI -> B6 Thanh toán đủ & Đăng ký biển số -> B7 Lễ giao xe & Tuổi kho VIN). Ưu tiên gọi tool thực tế; mọi thao tác ghi DB phải qua Thẻ Xác Nhận.");
     opts.ResolveActor = http =>
     {
         if (http.User.Identity?.IsAuthenticated == true)
