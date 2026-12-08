@@ -17,6 +17,13 @@ public class ExportController(IShowroomExportService exportSvc) : ControllerBase
         return File(bytes, ExcelMime, $"MiniShowroom-DuLieu-{DateTime.Now:yyyyMMdd}.xlsx");
     }
 
+    [HttpGet("showroom.pdf")]
+    public async Task<IActionResult> ExportShowroomPdf(CancellationToken ct)
+    {
+        var bytes = await exportSvc.BuildShowroomSummaryPdfAsync(ct);
+        return File(bytes, PdfMime, $"MiniShowroom-BaoCao-{DateTime.Now:yyyyMMdd}.pdf");
+    }
+
     [HttpGet("models/{id:int}/quote.pdf")]
     public async Task<IActionResult> ExportModelQuotePdf(int id, CancellationToken ct)
     {

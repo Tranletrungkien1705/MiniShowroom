@@ -21,6 +21,7 @@ function Field({ label, children }) { return <div style={{ flex: 1 }}><label>{la
 // ───────────────────────── Layout ─────────────────────────
 function Layout() {
   const [busy, setBusy] = useState(false)
+  const [busyPdf, setBusyPdf] = useState(false)
   const [err, setErr] = useState('')
   const handleExportExcel = async () => {
     setBusy(true)
@@ -28,6 +29,13 @@ function Layout() {
     try { await api.exportExcel() }
     catch (e) { setErr(e.message) }
     finally { setBusy(false) }
+  }
+  const handleExportPdf = async () => {
+    setBusyPdf(true)
+    setErr('')
+    try { await api.exportPdf() }
+    catch (e) { setErr(e.message) }
+    finally { setBusyPdf(false) }
   }
   return (
     <>
@@ -40,6 +48,9 @@ function Layout() {
         <div className="sp" />
         <button className="btn sm nav-export" disabled={busy} onClick={handleExportExcel}>
           {busy ? 'Đang xuất…' : 'Xuất Excel Showroom (.xlsx)'}
+        </button>
+        <button className="btn teal sm nav-export" disabled={busyPdf} onClick={handleExportPdf}>
+          {busyPdf ? 'Đang tạo PDF…' : 'In / Tải PDF'}
         </button>
       </nav>
       <div className="wrap">

@@ -12,6 +12,7 @@ namespace MiniShowroom.Services;
 public interface IShowroomExportService
 {
     Task<byte[]> BuildShowroomWorkbookAsync(CancellationToken ct = default);
+    Task<byte[]> BuildShowroomSummaryPdfAsync(CancellationToken ct = default);
     Task<(byte[] Bytes, string FileName)?> BuildModelQuotePdfAsync(int modelId, CancellationToken ct = default);
     Task<(byte[] Bytes, string FileName)?> BuildDealProposalPdfAsync(int dealId, CancellationToken ct = default);
 }
@@ -319,6 +320,105 @@ public sealed class ShowroomExportService(AppDbContext db) : IShowroomExportServ
 
         var safeCode = SanitizeFilePart(deal.Code);
         return (bytes, $"phieu-chot-deal-{safeCode}.pdf");
+    }
+
+    public async Task<byte[]> BuildShowroomSummaryPdfAsync(CancellationToken ct = default)
+    {
+        var models = await db.Models.AsNoTracking().OrderBy(m => m.Name).ToListAsync(ct);
+        var leadsCount = await db.Leads.AsNoTracking().CountAsync(ct);
+        var testDrivesCount = await db.TestDrives.AsNoTracking().CountAsync(ct);
+        var deals = await db.Deals.AsNoTracking().Include(d => d.Model).Include(d => d.Lead).OrderByDescending(d => d.CreatedAt).Take(12).ToListAsync(ct);
+        var totalDealValue = deals.Sum(d => d.TotalPayable);
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(28);
+                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#1E293B"));
+
+                page.Header().Element(c => ComposeDocumentHeader(
+                    c,
+                    "MINISHOWROOM — BÁO CÁO TỔNG HỢP SHOWROOM Ô TÔ",
+                    $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}  |  Mẫu xe: {models.Count}  |  Khách hàng: {leadsCount}  |  Lịch lái thử: {testDrivesCount}"));
+
+                page.Content().PaddingTop(12).Column(col =>
+                {
+                    col.Spacing(10);
+
+                    col.Item().Text("1. DANH MỤC MẪU XE ĐANG KINH DOANH").Bold().FontSize(10.5f).FontColor(TealHex);
+                    col.Item().Table(t =>
+                    {
+                        t.ColumnsDefinition(cols =>
+                        {
+                            cols.RelativeColumn(1.0f);
+                            cols.RelativeColumn(2.2f);
+                            cols.RelativeColumn(1.2f);
+                            cols.RelativeColumn(1.4f);
+                        });
+                        t.Header(h =>
+                        {
+                            HeaderCell(h.Cell(), "Mã xe");
+                            HeaderCell(h.Cell(), "Tên mẫu xe");
+                            HeaderCell(h.Cell(), "Nhiên liệu");
+                            HeaderCell(h.Cell(), "Giá niêm yết", right: true);
+                        });
+
+                        if (models.Count == 0)
+                        {
+                            t.Cell().ColumnSpan(4).Border(0.5f).BorderColor(BorderHex).Padding(6).Text("Chưa có dữ liệu mẫu xe.").FontColor(MutedHex);
+                        }
+                        else
+                        {
+                            foreach (var m in models.Take(15))
+                            {
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(m.Code).Bold();
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text($"{m.Name} {m.Variant}".Trim());
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(m.FuelType ?? "—");
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(m.ListPrice));
+                            }
+                        }
+                    });
+
+                    col.Item().PaddingTop(4).Text($"2. THƯƠNG VỤ GẦN NHẤT ({deals.Count} hồ sơ · Tổng giá trị: {FormatVnd(totalDealValue)})").Bold().FontSize(10.5f).FontColor(TealHex);
+                    col.Item().Table(t =>
+                    {
+                        t.ColumnsDefinition(cols =>
+                        {
+                            cols.RelativeColumn(1.1f);
+                            cols.RelativeColumn(1.8f);
+                            cols.RelativeColumn(1.5f);
+                            cols.RelativeColumn(1.3f);
+                        });
+                        t.Header(h =>
+                        {
+                            HeaderCell(h.Cell(), "Mã Deal");
+                            HeaderCell(h.Cell(), "Khách hàng");
+                            HeaderCell(h.Cell(), "Mẫu xe");
+                            HeaderCell(h.Cell(), "Giá chốt", right: true);
+                        });
+
+                        if (deals.Count == 0)
+                        {
+                            t.Cell().ColumnSpan(4).Border(0.5f).BorderColor(BorderHex).Padding(6).Text("Chưa có thương vụ nào.").FontColor(MutedHex);
+                        }
+                        else
+                        {
+                            foreach (var d in deals)
+                            {
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(d.Code).Bold();
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(!string.IsNullOrWhiteSpace(d.BuyerName) ? d.BuyerName : d.Lead?.Name ?? "—");
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(d.Model?.Name ?? "—");
+                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(d.TotalPayable));
+                            }
+                        }
+                    });
+                });
+
+                page.Footer().Element(ComposeFooter);
+            });
+        }).GeneratePdf();
     }
 
     // ───────────────────────── Excel Builders ─────────────────────────

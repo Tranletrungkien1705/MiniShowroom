@@ -122,4 +122,17 @@ public sealed class ExportEndpointsTests : IClassFixture<ExportEndpointsTests.Sh
         var res = await _client.GetAsync("/api/v1/export/deals/999999/proposal.pdf");
         Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
     }
+
+    [Fact]
+    public async Task ExportShowroomPdf_ReturnsValidPdf()
+    {
+        var res = await _client.GetAsync("/api/v1/export/showroom.pdf");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("application/pdf", res.Content.Headers.ContentType?.MediaType);
+
+        var bytes = await res.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 100);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
+    }
 }

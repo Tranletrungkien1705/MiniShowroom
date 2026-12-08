@@ -59,6 +59,7 @@ export const api = {
   dealAction: (id, to) => req(`/deals/${id}/action`, { method: 'POST', body: { to } }),
   assignVehicle: (id, b) => req(`/deals/${id}/assign-vehicle`, { method: 'POST', body: b }),
   exportExcel: () => downloadBlob('/export/showroom.xlsx', 'MiniShowroom-DuLieu.xlsx'),
+  exportPdf: () => downloadBlob('/export/showroom.pdf', 'MiniShowroom-BaoCao.pdf'),
   exportModelQuotePdf: (id, code) => downloadBlob(`/export/models/${id}/quote.pdf`, `bao-gia-lan-banh-${code || id}.pdf`),
   exportDealProposalPdf: (id, code) => downloadBlob(`/export/deals/${id}/proposal.pdf`, `phieu-chot-deal-${code || id}.pdf`)
 }
