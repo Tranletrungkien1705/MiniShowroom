@@ -275,6 +275,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
                 ModelId = r.ModelId,
                 ScheduledAt = r.ScheduledAt == default ? DateTime.Now.AddDays(1) : r.ScheduledAt,
                 DriverLicenseNo = r.DriverLicenseNo,
+                DemoVehicleCode = r.DemoVehicleCode,
                 SalesPerson = r.SalesPerson,
                 Note = r.Note
             });
@@ -282,6 +283,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
             return Ok(new { id });
         }
         catch (KeyNotFoundException) { return BadRequest(new { error = "Lead không hợp lệ." }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
     [HttpPut("testdrives/{id:int}")]
@@ -671,7 +673,8 @@ public class FunnelTransitionReq { public int To { get; set; } public string? Re
 public class TestDriveReq
 {
     public int LeadId { get; set; } public int ModelId { get; set; } public DateTime ScheduledAt { get; set; }
-    public string? DriverLicenseNo { get; set; } public string? SalesPerson { get; set; } public string? Note { get; set; }
+    public string? DriverLicenseNo { get; set; } public string? DemoVehicleCode { get; set; }
+    public string? SalesPerson { get; set; } public string? Note { get; set; }
 }
 public class TestDriveUpdateReq
 {

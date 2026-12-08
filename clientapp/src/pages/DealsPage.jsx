@@ -69,6 +69,8 @@ export default function DealsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 210 }} placeholder="Tìm mã Deal / khách / VIN…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}
@@ -156,6 +158,10 @@ function DealDetailModal({ id, onClose, onChanged, notify }) {
   const [d, setD] = useState(null)
   const [hc, setHc] = useState(null)
   const [assign, setAssign] = useState(false)
+  const [swapOpen, setSwapOpen] = useState(false)
+  const [availableUnits, setAvailableUnits] = useState([])
+  const [swapVin, setSwapVin] = useState('')
+  const [swapReason, setSwapReason] = useState('')
   const [cancelPrompt, setCancelPrompt] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [msg, setMsg] = useState(null)
@@ -166,6 +172,22 @@ function DealDetailModal({ id, onClose, onChanged, notify }) {
     api.getHandover(id).then(hr => setHc(hr.data)).catch(() => {})
   }
   useEffect(() => { load() }, [id])
+
+  const openSwap = () => {
+    api.availableVehicles(d?.modelId).then(r => setAvailableUnits(r.data || [])).catch(() => {})
+    setSwapVin(''); setSwapReason('')
+    setSwapOpen(true)
+  }
+
+  const doSwapVin = async (e) => {
+    e.preventDefault()
+    try {
+      const r = await api.swapDealVin(id, swapVin, swapReason)
+      flash(true, r.data.msg)
+      setSwapOpen(false)
+      load(); onChanged()
+    } catch (ex) { flash(false, ex.message) }
+  }
 
   const flash = (ok, text) => { setMsg({ ok, text }); notify(ok, text) }
 
@@ -243,7 +265,8 @@ function DealDetailModal({ id, onClose, onChanged, notify }) {
           In Phiếu chốt Deal (.pdf)
         </button>
         {d.status === 0 && <button className="btn sm" onClick={() => act(1)}>Ghi nhận đặt cọc</button>}
-        {d.status === 1 && <button className="btn ghost sm" onClick={() => setAssign(true)}>{d.vin ? 'Đổi / Sửa VIN' : 'Gán xe (VIN)'}</button>}
+        {d.status === 1 && <button className="btn ghost sm" onClick={() => setAssign(true)}>{d.vin ? 'Sửa định danh VIN' : 'Gán xe (VIN)'}</button>}
+        {d.status === 1 && d.vin && <button className="btn warn sm" onClick={openSwap}>Đổi VIN từ Kho</button>}
         {d.status === 1 && (
           <button className="btn sm" disabled={!d.vin || !hc?.isReady} onClick={completeWithChecklist}>
             Hoàn tất Giao xe (Guard PDI)
@@ -261,6 +284,28 @@ function DealDetailModal({ id, onClose, onChanged, notify }) {
           onClose={() => setAssign(false)}
           onSaved={() => { setAssign(false); flash(true, 'Đã gán VIN xe cho thương vụ.'); load(); onChanged() }}
         />
+      )}
+
+      {swapOpen && (
+        <Modal title={`Đổi số VIN xe trong kho — ${d.code}`} onClose={() => setSwapOpen(false)}>
+          <form onSubmit={doSwapVin}>
+            <div className="muted" style={{ fontSize: 12.5, marginBottom: 8 }}>
+              VIN hiện tại (<strong>{d.vin}</strong>) sẽ được trả về trạng thái <strong>InStock</strong> và các cờ kiểm định PDI sẽ reset để KTV xác minh lại VIN mới.
+            </div>
+            <Field label={`Chọn xe sẵn kho (${availableUnits.length} xe khả dụng)`}>
+              <select value={swapVin} onChange={e => setSwapVin(e.target.value)}>
+                <option value="">-- Chọn hoặc nhập tay bên dưới --</option>
+                {availableUnits.map(u => <option key={u.vin} value={u.vin}>{u.vin} · {u.modelName} ({u.exteriorColor}) — {u.branchCode}</option>)}
+              </select>
+            </Field>
+            <Field label="Số VIN mới *"><input required value={swapVin} onChange={e => setSwapVin(e.target.value)} /></Field>
+            <Field label="Lý do đổi VIN *"><textarea required rows={2} value={swapReason} onChange={e => setSwapReason(e.target.value)} placeholder="VD: Khách đổi màu Trắng Ngọc / xe cũ chuyển bảo dưỡng..." /></Field>
+            <div style={{ marginTop: 12 }} className="actions">
+              <button type="button" className="btn gray sm" onClick={() => setSwapOpen(false)}>Đóng</button>
+              <button type="submit" className="btn warn sm">Xác nhận Đổi VIN</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {cancelPrompt && (

@@ -63,6 +63,8 @@ export default function ModelsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 220 }} placeholder="Tìm mã / tên / phân khúc…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => setModalModel({})}>+ Thêm mẫu xe</button>
       </div>
 

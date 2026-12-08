@@ -90,6 +90,7 @@ public class TestDrive : IOrgOwned
     public DateTime ScheduledAt { get; set; } = DateTime.Now.AddDays(1);
     public TestDriveStatus Status { get; set; } = TestDriveStatus.Scheduled;
     public string? DriverLicenseNo { get; set; }
+    public string? DemoVehicleCode { get; set; }
     public string? SalesPerson { get; set; }
     public int? OdoStart { get; set; }
     public int? OdoEnd { get; set; }
@@ -152,6 +153,11 @@ public class Deal : IOrgOwned
     public DealStatus Status { get; set; } = DealStatus.Quoted;
     public ShowroomFunnelStage FunnelStage { get; set; } = ShowroomFunnelStage.Quoted;
     public string? CancelReason { get; set; }
+    public string? BranchCode { get; set; }
+    public string? QuotationNo { get; set; }
+    public decimal ForfeitFee { get; set; }
+    public decimal RefundAmount { get; set; }
+    public int? TradeInAppraisalId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? DepositAt { get; set; }
     public DateTime? ExpectedDelivery { get; set; }
@@ -254,4 +260,321 @@ public class HandoverChecklist : IOrgOwned
         if (string.IsNullOrWhiteSpace(CustomerSignOffName)) reasons.Add("Chưa có tên khách hàng ký biên bản giao nhận.");
         return reasons;
     }
+}
+
+// ───────────────────────── Wave 2-3 Master Data Entities ─────────────────────────
+
+public class ShowroomBranch : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BranchCode { get; set; } = "";
+    public string BranchName { get; set; } = "";
+    public string Region { get; set; } = "Miền Bắc";
+    public string ProvinceCode { get; set; } = "HN";
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    public string? ManagerName { get; set; }
+    public int BayCount { get; set; } = 12;
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class VehicleUnit : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Vin { get; set; } = "";
+    public string? ChassisNo { get; set; }
+    public string? EngineNo { get; set; }
+    public int ModelId { get; set; }
+    public string ModelCode { get; set; } = "";
+    public string ModelName { get; set; } = "";
+    public string BranchCode { get; set; } = "SR-HN-01";
+    public string WarehouseZone { get; set; } = "Bãi xe 3S Khu A";
+    public string ExteriorColor { get; set; } = "Trắng";
+    public string InteriorColor { get; set; } = "Đen";
+    public int ProductionYear { get; set; } = 2026;
+    /// <summary>InTransit | InStock | Reserved | Allocated | InPDI | ReadyForDelivery | Delivered | Damaged</summary>
+    public string Status { get; set; } = "InStock";
+    public string PdiStatus { get; set; } = "Passed";
+    public DateTime ArrivalDate { get; set; } = DateTime.Today.AddDays(-20);
+    public decimal CostPrice { get; set; }
+    public decimal DealerInvoicePrice { get; set; }
+    public int? ReservedDealId { get; set; }
+    public string? ReservedDealCode { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class SalesConsultant : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string StaffCode { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Email { get; set; }
+    public string BranchCode { get; set; } = "SR-HN-01";
+    public string TeamName { get; set; } = "Nhóm SUV & Xe điện";
+    public int MonthlyTargetUnits { get; set; } = 5;
+    public decimal MaxDiscountLimitPct { get; set; } = 5m;
+    public string CommissionTier { get; set; } = "Senior";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class DemoVehicle : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string VehicleCode { get; set; } = "";
+    public string PlateNo { get; set; } = "";
+    public string? Vin { get; set; }
+    public int ModelId { get; set; }
+    public string ModelName { get; set; } = "";
+    public string BranchCode { get; set; } = "SR-HN-01";
+    public int CurrentOdo { get; set; } = 1200;
+    public DateTime InsuranceExpiry { get; set; } = DateTime.Today.AddMonths(8);
+    /// <summary>Available | Booked | InDrive | Maintenance</summary>
+    public string Status { get; set; } = "Available";
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class CustomerMaster : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CustomerCode { get; set; } = "";
+    public string CustomerType { get; set; } = "Cá nhân"; // Cá nhân | Doanh nghiệp
+    public string FullName { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string? Email { get; set; }
+    public string? IdentityNo { get; set; }
+    public string? TaxCode { get; set; }
+    public string ProvinceCode { get; set; } = "HN";
+    public string? Address { get; set; }
+    public string LoyaltyTier { get; set; } = "Bạc";
+    public int PointsBalance { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class RegistrationFeeRule : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ProvinceCode { get; set; } = "";
+    public string ProvinceName { get; set; } = "";
+    public string FeeZone { get; set; } = "Khu vực I";
+    public decimal PassengerLptbPct { get; set; } = 12m;
+    public decimal PickupLptbPct { get; set; } = 7.2m;
+    public decimal EvLptbPct { get; set; } = 0m;
+    public decimal PlateFeeVnd { get; set; } = 20_000_000m;
+    public DateTime EffectiveFrom { get; set; } = new(2025, 3, 1);
+    public string? LegalNote { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class AccessoryPackage : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PackageCode { get; set; } = "";
+    public string PackageName { get; set; } = "";
+    public string Category { get; set; } = "Combo 3M";
+    public decimal CostPrice { get; set; }
+    public decimal RetailPrice { get; set; }
+    public bool Taxable { get; set; } = true;
+    public string? ApplicableModels { get; set; } = "ALL";
+    public bool IsActive { get; set; } = true;
+}
+
+public class PromotionCampaign : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string PromoCode { get; set; } = "";
+    public string PromoName { get; set; } = "";
+    public string DiscountType { get; set; } = "Amount"; // Amount | Percent | AccessoryGift
+    public decimal DiscountValue { get; set; }
+    public string ApplicableModelCodes { get; set; } = "ALL";
+    public decimal TotalBudget { get; set; } = 500_000_000m;
+    public decimal RedeemedAmount { get; set; }
+    public DateTime ValidFrom { get; set; } = DateTime.Today.AddDays(-15);
+    public DateTime ValidTo { get; set; } = DateTime.Today.AddDays(45);
+    public bool IsActive { get; set; } = true;
+}
+
+public class BankPartner : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string BankCode { get; set; } = "";
+    public string BankName { get; set; } = "";
+    public decimal PreferentialRatePct { get; set; } = 7.9m;
+    public decimal MaxLtvPct { get; set; } = 85m;
+    public int MaxTermMonths { get; set; } = 96;
+    public int SlaApprovalHours { get; set; } = 24;
+    public string? RmContactName { get; set; }
+    public string? RmPhone { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class ReasonCode : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Category { get; set; } = "LeadLost"; // LeadLost | DealCancel | Delay
+    public string Code { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class TradeInAppraisal : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string AppraisalNo { get; set; } = "";
+    public int? LeadId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string BrandModel { get; set; } = "";
+    public int ManufactureYear { get; set; } = 2021;
+    public string PlateNo { get; set; } = "";
+    public string? Vin { get; set; }
+    public int OdoKm { get; set; }
+    public string ConditionGrade { get; set; } = "A"; // A | B | C
+    public decimal OfferedPrice { get; set; }
+    public decimal ApprovedPrice { get; set; }
+    /// <summary>Requested | Inspected | Offered | Accepted | AppliedToDeal | Rejected</summary>
+    public string Status { get; set; } = "Offered";
+    public string? AppraiserName { get; set; }
+    public int? LinkedDealId { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+// ───────────────────────── Wave 2-3 Transactions & Governance ─────────────────────────
+
+public class ShowroomQuotation : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string QuoteNo { get; set; } = "";
+    public int LeadId { get; set; }
+    public int ModelId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string CustomerPhone { get; set; } = "";
+    public string BranchCode { get; set; } = "SR-HN-01";
+    public string? SalesPerson { get; set; }
+    public string ProvinceCode { get; set; } = "HN";
+    public decimal VehicleListPrice { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal AccessoriesAmount { get; set; }
+    public decimal RollingEstimateTotal { get; set; }
+    public decimal DiscountPct { get; set; }
+    /// <summary>Auto | Manager | Director</summary>
+    public string ApprovalTier { get; set; } = "Auto";
+    /// <summary>Draft | PendingManager | PendingDirector | Approved | Rejected | SentToCustomer | Accepted | Converted</summary>
+    public string ApprovalStatus { get; set; } = "Draft";
+    public string? ApprovedBy { get; set; }
+    public string? RejectReason { get; set; }
+    public int? ConvertedDealId { get; set; }
+    public string? Note { get; set; }
+    public DateTime ValidUntil { get; set; } = DateTime.Today.AddDays(15);
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class PaymentReceipt : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ReceiptNo { get; set; } = "";
+    public int DealId { get; set; }
+    public string DealCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    /// <summary>Deposit | Counterpart | BankDisbursement | TradeInOffset | Refund | Forfeit</summary>
+    public string ReceiptType { get; set; } = "Deposit";
+    public string PaymentMethod { get; set; } = "VietQR";
+    public string? BankRefNo { get; set; }
+    public decimal Amount { get; set; }
+    /// <summary>Pending | Verified | Reversed</summary>
+    public string VerificationStatus { get; set; } = "Verified";
+    public string? VerifiedBy { get; set; }
+    public DateTime? VerifiedAt { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class LoanApplication : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string LoanNo { get; set; } = "";
+    public int DealId { get; set; }
+    public string DealCode { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string BankCode { get; set; } = "TCB";
+    public string BankName { get; set; } = "Techcombank Auto";
+    public decimal LoanAmount { get; set; }
+    public decimal LtvPct { get; set; } = 75m;
+    public int TermMonths { get; set; } = 60;
+    public decimal InterestRatePct { get; set; } = 7.9m;
+    /// <summary>CollectingDocs | Submitted | Appraised | GuaranteeIssued | MortgageRegistered | Disbursed | Rejected</summary>
+    public string Status { get; set; } = "Submitted";
+    public string? GuaranteeNo { get; set; }
+    public decimal GuaranteeAmount { get; set; }
+    public DateTime? DisbursedAt { get; set; }
+    public string? RejectReason { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class DealVinHistory : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int DealId { get; set; }
+    public string DealCode { get; set; } = "";
+    public string? OldVin { get; set; }
+    public string NewVin { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public string ChangedBy { get; set; } = "showroom-mgr";
+    public DateTime ChangedAt { get; set; } = DateTime.Now;
+}
+
+public class IntegrationOutbox : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string EventNo { get; set; } = "";
+    public int DealId { get; set; }
+    public string DealCode { get; set; } = "";
+    public string TargetService { get; set; } = "";
+    public string Endpoint { get; set; } = "";
+    public string PayloadSummary { get; set; } = "";
+    /// <summary>Pending | Sent | Failed</summary>
+    public string Status { get; set; } = "Pending";
+    public int? HttpStatus { get; set; }
+    public string? ResponseSummary { get; set; }
+    public int RetryCount { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? SentAt { get; set; }
+}
+
+public class AuditLog : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string EntityType { get; set; } = "";
+    public string EntityCode { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? FromState { get; set; }
+    public string? ToState { get; set; }
+    public string Actor { get; set; } = "system";
+    public string Detail { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 }

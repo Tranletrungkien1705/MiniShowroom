@@ -59,6 +59,8 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Quản lý Tổ chức / Chi nhánh Showroom (Multi-Tenant)</h1>
         <div className="sp" />
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn gray sm" disabled={busy} onClick={handleReset}>Về Demo Showroom mặc định</button>
       </div>
 

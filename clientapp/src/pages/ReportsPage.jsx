@@ -3,8 +3,22 @@ import { Link } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Badge, Flash } from '../components/Common'
 
+const TABS = [
+  { id: 'funnel', label: '1. Phễu 7 tầng' },
+  { id: 'margin', label: '2. Biên lãi & CK' },
+  { id: 'consultants', label: '3. TVBH Leaderboard' },
+  { id: 'source-roi', label: '4. Nguồn Lead ROI' },
+  { id: 'vin-aging', label: '5. Tuổi kho VIN' },
+  { id: 'loans-ar', label: '6. Vay NH & Công nợ' },
+  { id: 'test-drives', label: '7. Xe Lái thử & CSAT' },
+  { id: 'pareto', label: '8. Pareto Mất/Hủy' },
+  { id: 'tax-ledger', label: '9. Sổ Thuế LPTB & TT78' },
+  { id: 'outbox', label: '10. Delivery & Fleet' }
+]
+
 export default function ReportsPage({ orgVersion, notify }) {
-  const [data, setData] = useState(null)
+  const [bi, setBi] = useState(null)
+  const [tab, setTab] = useState('funnel')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [salesPerson, setSalesPerson] = useState('')
@@ -12,33 +26,36 @@ export default function ReportsPage({ orgVersion, notify }) {
 
   const load = () => {
     setErr('')
-    api.conversionFunnelReport({ from, to, salesPerson })
-      .then(r => setData(r.data))
+    api.enterpriseBi({ from, to, salesPerson })
+      .then(r => setBi(r.data))
       .catch(e => setErr(e.message))
   }
 
   useEffect(() => { load() }, [orgVersion])
 
   const exportParams = { from, to, salesPerson }
+  if (!bi) return err ? <Flash msg={{ ok: false, text: err }} /> : <p className="muted">Đang tổng hợp Báo cáo Enterprise BI (10 góc nhìn)…</p>
 
-  if (!data) return err ? <Flash msg={{ ok: false, text: err }} /> : <p className="muted">Đang tổng hợp báo cáo BI…</p>
-
+  const data = bi.baseFunnel
   const maxReached = Math.max(1, ...(data.stages || []).map(s => s.reachedCount))
   const maxSrcRev = Math.max(1, ...(data.sourceRoi || []).map(s => s.totalRevenue))
 
   return (
     <>
       <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Báo cáo BI Phễu Chuyển đổi &amp; Biên Lợi nhuận</h1>
+        <div>
+          <h1 style={{ margin: 0 }}>Trung tâm Báo cáo Enterprise BI (10 Góc nhìn Quản trị)</h1>
+          <div className="muted" style={{ fontSize: 12.5 }}>Phễu chuyển đổi, Lãi gộp, TVBH, Tuổi kho VIN, Tín dụng NH, Xe lái thử, Pareto, Thuế VN 2026 &amp; Fleet Outbox</div>
+        </div>
         <div className="sp" />
         <input type="date" style={{ maxWidth: 145 }} value={from} onChange={e => setFrom(e.target.value)} title="Từ ngày" />
         <input type="date" style={{ maxWidth: 145 }} value={to} onChange={e => setTo(e.target.value)} title="Đến ngày" />
-        <input style={{ maxWidth: 155 }} placeholder="Lọc NV Sale…" value={salesPerson} onChange={e => setSalesPerson(e.target.value)} />
-        <button className="btn ghost sm" onClick={load}>Áp dụng lọc</button>
-        <button className="btn teal sm" onClick={() => api.exportConversionFunnelExcel(exportParams).catch(e => notify(false, e.message))}>
+        <input style={{ maxWidth: 145 }} placeholder="Lọc NV Sale…" value={salesPerson} onChange={e => setSalesPerson(e.target.value)} />
+        <button className="btn ghost sm" onClick={load}>Áp dụng</button>
+        <button className="btn teal sm" onClick={() => api.exportEnterpriseBiExcel(exportParams).catch(e => notify(false, e.message))}>
           Xuất BI Excel (.xlsx)
         </button>
-        <button className="btn blue sm" onClick={() => api.exportConversionFunnelPdf(exportParams).catch(e => notify(false, e.message))}>
+        <button className="btn blue sm" onClick={() => api.exportEnterpriseBiPdf(exportParams).catch(e => notify(false, e.message))}>
           In Báo cáo BI (.pdf)
         </button>
       </div>
@@ -46,19 +63,25 @@ export default function ReportsPage({ orgVersion, notify }) {
       {err && <Flash msg={{ ok: false, text: err }} />}
 
       <div className="grid kpis" style={{ marginBottom: 14 }}>
-        <div className="kpi"><div className="v">{data.totalLeads}</div><div className="l">Tổng Lead ({data.activeLeads} đang theo)</div></div>
-        <div className="kpi"><div className="v" style={{ color: 'var(--success)' }}>{data.winRatePct}%</div><div className="l">Tỷ lệ chốt (Win Rate · {data.deliveredCount} xe)</div></div>
-        <div className="kpi"><div className="v">{data.avgCycleDays} ngày</div><div className="l">Chu kỳ bán hàng TB</div></div>
-        <div className="kpi"><div className="v" style={{ fontSize: 19 }}>{fmtMoney(data.totalGrossRevenue)}</div><div className="l">Doanh thu hiệu lực (sau CK)</div></div>
+        <div className="kpi"><div className="v">{data.winRatePct}%</div><div className="l">Win Rate ({data.deliveredCount}/{data.totalLeads} KH)</div></div>
+        <div className="kpi"><div className="v" style={{ fontSize: 18 }}>{fmtMoney(data.totalGrossRevenue)}</div><div className="l">Doanh thu hiệu lực · Lãi gộp {data.marginPct}%</div></div>
         <div className="kpi"><div className="v" style={{ color: 'var(--warning)' }}>{data.discountLeakagePct}%</div><div className="l">Rò rỉ Chiết khấu ({fmtMoney(data.totalDiscount)})</div></div>
-        <div className="kpi"><div className="v" style={{ color: 'var(--brand)', fontSize: 19 }}>{fmtMoney(data.estimatedGrossMargin)}</div><div className="l">Lãi gộp ước tính ({data.marginPct}%)</div></div>
+        <div className="kpi"><div className="v" style={{ fontSize: 18 }}>{fmtMoney(bi.totalInventoryValue)}</div><div className="l">Giá trị Kho VIN (BQ {bi.avgInventoryDays} ngày)</div></div>
+        <div className="kpi"><div className="v" style={{ color: 'var(--brand)', fontSize: 18 }}>{fmtMoney(bi.totalDisbursedLoans)}</div><div className="l">Đã giải ngân NH · AR {fmtMoney(bi.totalReceivable)}</div></div>
       </div>
 
-      <div className="grid-2">
-        {/* SVG Funnel Chart */}
+      <div className="tab-strip">
+        {TABS.map(t => (
+          <button key={t.id} type="button" className={`tab-btn ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'funnel' && (
         <div className="card">
-          <h2>Biểu đồ Phễu Chuyển đổi 7 Giai đoạn</h2>
-          <svg viewBox="0 0 600 285" style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label="Biểu đồ phễu chuyển đổi 7 giai đoạn">
+          <h2>1. Biểu đồ Phễu Chuyển đổi 7 Giai đoạn &amp; Chu kỳ chốt TB ({data.avgCycleDays} ngày)</h2>
+          <svg viewBox="0 0 600 285" style={{ width: '100%', maxWidth: 860, height: 'auto', display: 'block' }}>
             {(data.stages || []).map((s, idx) => {
               const y = 10 + idx * 38
               const barW = Math.max(24, Math.round((s.reachedCount / maxReached) * 320))
@@ -78,20 +101,79 @@ export default function ReportsPage({ orgVersion, notify }) {
             })}
           </svg>
         </div>
+      )}
 
-        {/* SVG Lead Source ROI Chart */}
+      {tab === 'margin' && (
         <div className="card">
-          <h2>Doanh thu &amp; Hiệu quả theo Nguồn Lead (ROI)</h2>
-          <svg viewBox="0 0 600 220" style={{ width: '100%', height: 'auto', display: 'block', marginBottom: 10 }} role="img" aria-label="Biểu đồ ROI theo nguồn Lead">
+          <h2>2. Doanh thu thuần, Rò rỉ Chiết khấu &amp; Biên lợi nhuận theo Mẫu xe</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Mẫu xe</th><th className="right">BG / Cọc / Giao</th><th className="right">Giá niêm yết</th>
+                  <th className="right">Chiết khấu</th><th className="right">% CK</th><th className="right">Doanh thu thuần</th><th className="right">Lãi gộp ước tính</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.modelMetrics || []).map(m => (
+                  <tr key={m.modelId}>
+                    <td><strong>{m.modelName}</strong> <span className="pill">{m.modelCode}</span></td>
+                    <td className="right">{m.unitsQuoted} / {m.unitsDeposited} / <strong>{m.unitsDelivered}</strong></td>
+                    <td className="right">{fmtMoney(m.listValue)}</td>
+                    <td className="right">{fmtMoney(m.totalDiscount)}</td>
+                    <td className="right"><Badge text={`${m.discountLeakagePct}%`} css={m.discountLeakagePct > 5 ? 'warning' : 'info'} /></td>
+                    <td className="right">{fmtMoney(m.netRevenue)}</td>
+                    <td className="right" style={{ color: 'var(--success)', fontWeight: 700 }}>{fmtMoney(m.estimatedMargin)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'consultants' && (
+        <div className="card">
+          <h2>3. Bảng xếp hạng Tư vấn Bán hàng (Sales Consultant Leaderboard)</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã NV</th><th>Tư vấn bán hàng</th><th>Chi nhánh</th><th className="right">Chỉ tiêu</th>
+                  <th className="right">Lead</th><th className="right">Lái thử</th><th className="right">Đã giao</th>
+                  <th className="right">% Đạt KPI</th><th className="right">% CK TB</th><th className="right">Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(bi.consultantLeaderboard || []).map(c => (
+                  <tr key={c.staffCode}>
+                    <td><strong>{c.staffCode}</strong></td><td><strong>{c.fullName}</strong></td><td>{c.branchCode}</td>
+                    <td className="right">{c.targetUnits}</td><td className="right">{c.activeLeads}</td>
+                    <td className="right">{c.testDrivesDone}</td><td className="right"><strong>{c.deliveredUnits}</strong></td>
+                    <td className="right"><Badge text={`${c.attainmentPct}%`} css={c.attainmentPct >= 50 ? 'success' : 'warning'} /></td>
+                    <td className="right">{c.avgDiscountPct}%</td>
+                    <td className="right"><strong>{fmtMoney(c.revenue)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'source-roi' && (
+        <div className="card">
+          <h2>4. Hiệu quả Nguồn Lead &amp; ROI Kênh Marketing</h2>
+          <svg viewBox="0 0 600 220" style={{ width: '100%', maxWidth: 820, height: 'auto', display: 'block', marginBottom: 14 }}>
             {(data.sourceRoi || []).map((s, idx) => {
               const y = 12 + idx * 39
-              const barW = Math.max(12, Math.round((s.totalRevenue / maxSrcRev) * 300))
+              const barW = Math.max(12, Math.round((s.totalRevenue / maxSrcRev) * 290))
               return (
                 <g key={s.source}>
                   <text x="0" y={y + 19} fontSize="12" fontWeight="600" fill="#1e293b">{s.sourceName}</text>
-                  <rect x="120" y={y + 4} width="300" height="22" rx="5" fill="#eef2ff" />
+                  <rect x="120" y={y + 4} width="290" height="22" rx="5" fill="#eef2ff" />
                   <rect x="120" y={y + 4} width={barW} height="22" rx="5" fill="#0284c7" />
-                  <text x="430" y={y + 19} fontSize="11.5" fontWeight="600" fill="#0f172a">
+                  <text x="420" y={y + 19} fontSize="11.5" fontWeight="600" fill="#0f172a">
                     {s.leadsCount} Lead · {s.deliveredCount} Giao · {fmtMoney(s.totalRevenue)}
                   </text>
                 </g>
@@ -99,81 +181,144 @@ export default function ReportsPage({ orgVersion, notify }) {
             })}
           </svg>
         </div>
-      </div>
+      )}
 
-      {/* Revenue, Margin & Discount Leakage by Model */}
-      <div className="card">
-        <h2>Doanh thu thuần, Rò rỉ Chiết khấu &amp; Biên lợi nhuận theo Mẫu xe</h2>
-        <div className="table-wrap" style={{ marginBottom: 0 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Mẫu xe</th>
-                <th className="right">Báo giá / Cọc / Giao</th>
-                <th className="right">Giá niêm yết</th>
-                <th className="right">Chiết khấu</th>
-                <th className="right">% CK</th>
-                <th className="right">Doanh thu thuần (trước VAT)</th>
-                <th className="right">Lãi gộp ước tính</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data.modelMetrics || []).map(m => (
-                <tr key={m.modelId}>
-                  <td><strong>{m.modelName}</strong> <span className="pill">{m.modelCode}</span></td>
-                  <td className="right">{m.unitsQuoted} / {m.unitsDeposited} / <strong>{m.unitsDelivered}</strong></td>
-                  <td className="right">{fmtMoney(m.listValue)}</td>
-                  <td className="right">{fmtMoney(m.totalDiscount)}</td>
-                  <td className="right"><Badge text={`${m.discountLeakagePct}%`} css={m.discountLeakagePct > 5 ? 'warning' : 'info'} /></td>
-                  <td className="right">{fmtMoney(m.netRevenue)}</td>
-                  <td className="right" style={{ color: 'var(--success)', fontWeight: 700 }}>{fmtMoney(m.estimatedMargin)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {tab === 'vin-aging' && (
+        <div className="card">
+          <h2>5. Tuổi Tồn kho Xe thực tế theo Số VIN (Inventory Aging &amp; DIO: {bi.avgInventoryDays} ngày)</h2>
+          <div className="grid kpis" style={{ marginBottom: 14 }}>
+            {(bi.agingBuckets || []).map(b => (
+              <div className="kpi" key={b.bucket}>
+                <div className="v">{b.unitsCount} xe <span className="muted" style={{ fontSize: 13 }}>({b.sharePct}%)</span></div>
+                <div className="l">{b.bucket} · {fmtMoney(b.inventoryValue)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead>
+                <tr><th>Số VIN</th><th>Dòng xe</th><th>Chi nhánh</th><th>Màu sắc</th><th>Trạng thái</th><th className="right">Tuổi kho</th><th>Nhóm tuổi</th><th className="right">Giá vốn</th></tr>
+              </thead>
+              <tbody>
+                {(bi.stockAgingRows || []).map(u => (
+                  <tr key={u.vin}>
+                    <td><strong>{u.vin}</strong></td><td>{u.modelName}</td><td>{u.branchCode}</td><td>{u.exteriorColor}</td>
+                    <td><Badge text={u.status} css={u.status === 'InStock' ? 'success' : 'warning'} /></td>
+                    <td className="right"><strong>{u.ageDays} ngày</strong></td>
+                    <td><Badge text={u.bucket} css={u.ageDays > 60 ? 'danger' : u.ageDays > 30 ? 'warning' : 'success'} /></td>
+                    <td className="right">{fmtMoney(u.costPrice)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Delivery & Inventory Status */}
-      <div className="card">
-        <h2>Tình trạng Hồ sơ Giao xe &amp; Điều kiện PDI ({(data.deliveryPipeline || []).length} hồ sơ)</h2>
-        <div className="table-wrap" style={{ marginBottom: 0 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Mã Deal</th>
-                <th>Khách hàng</th>
-                <th>Mẫu xe</th>
-                <th>VIN</th>
-                <th>Trạng thái</th>
-                <th>PDI</th>
-                <th>Điều kiện Giao xe</th>
-                <th className="right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data.deliveryPipeline || []).map(p => (
-                <tr key={p.dealId}>
-                  <td><strong>{p.dealCode}</strong></td>
-                  <td>{p.customerName}</td>
-                  <td>{p.modelName}</td>
-                  <td>{p.vin || '—'}</td>
-                  <td><Badge text={p.statusText} css={p.isReadyForHandover ? 'success' : 'warning'} /></td>
-                  <td>{p.pdiPassedCount}/{p.pdiTotalCount}</td>
-                  <td style={{ fontSize: 12 }}>
-                    {p.isReadyForHandover
-                      ? <span style={{ color: 'var(--success)', fontWeight: 600 }}>Đủ điều kiện bàn giao</span>
-                      : <span style={{ color: 'var(--danger)' }}>{p.blockingReasons.join(' · ')}</span>}
-                  </td>
-                  <td className="right">
-                    <Link className="btn ghost xs" to={`/handover?dealId=${p.dealId}`}>Checklist PDI →</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {tab === 'loans-ar' && (
+        <div className="card">
+          <h2>6. Công nợ Phải thu (AR) &amp; Hồ sơ Tín dụng Ngân hàng</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead><tr><th>Trạng thái Hồ sơ vay NH</th><th className="right">Số hồ sơ</th><th className="right">Tổng giá trị vay</th></tr></thead>
+              <tbody>
+                {(bi.loanPipelineByStatus || []).map((l, idx) => (
+                  <tr key={idx}>
+                    <td><Badge text={l.status} css={l.status === 'Disbursed' ? 'success' : l.status === 'GuaranteeIssued' ? 'warning' : 'info'} /></td>
+                    <td className="right">{l.count}</td>
+                    <td className="right"><strong>{fmtMoney(l.amount)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === 'test-drives' && (
+        <div className="card">
+          <h2>7. Hiệu suất Đội xe Lái thử (Demo Fleet Utilization &amp; CSAT)</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead><tr><th>Mã xe</th><th>Biển số</th><th>Mẫu xe</th><th>Chi nhánh</th><th className="right">ODO</th><th className="right">Lượt đặt</th><th className="right">Hoàn thành</th><th className="right">CSAT TB</th></tr></thead>
+              <tbody>
+                {(bi.testDriveUtilization || []).map(d => (
+                  <tr key={d.vehicleCode}>
+                    <td><strong>{d.vehicleCode}</strong></td><td><span className="pill">{d.plateNo}</span></td><td>{d.modelName}</td><td>{d.branchCode}</td>
+                    <td className="right">{(d.currentOdo || 0).toLocaleString('vi-VN')} km</td><td className="right">{d.bookingsCount}</td>
+                    <td className="right">{d.doneCount}</td><td className="right"><Badge text={`${d.avgCsat}/5 ★`} css="success" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'pareto' && (
+        <div className="card">
+          <h2>8. Phân tích Pareto Nguyên nhân Mất khách &amp; Hủy Hợp đồng</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead><tr><th>Nhóm</th><th>Lý do thực tế</th><th className="right">Số vụ</th><th className="right">Tỷ trọng</th></tr></thead>
+              <tbody>
+                {(bi.lostAndCancelPareto || []).map((p, idx) => (
+                  <tr key={idx}>
+                    <td><Badge text={p.category} css={p.category === 'DealCancel' ? 'danger' : 'warning'} /></td>
+                    <td>{p.reason}</td><td className="right"><strong>{p.count}</strong></td><td className="right">{p.sharePct}%</td>
+                  </tr>
+                ))}
+                {(bi.lostAndCancelPareto || []).length === 0 && <tr><td colSpan={4} className="muted">Chưa ghi nhận vụ mất khách / hủy nào.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'tax-ledger' && (
+        <div className="card">
+          <h2>9. Sổ Cái Thuế GTGT, LPTB, Biển số &amp; Hóa đơn Điện tử TT78</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead><tr><th>Mã Deal</th><th>Khách hàng</th><th>Mẫu xe</th><th>Tỉnh ĐK</th><th className="right">Chưa VAT</th><th className="right">VAT 10%</th><th className="right">LPTB</th><th className="right">Biển số</th><th>HĐĐT TT78</th></tr></thead>
+              <tbody>
+                {(bi.taxLedger || []).map(t => (
+                  <tr key={t.dealCode}>
+                    <td><strong>{t.dealCode}</strong></td><td>{t.customerName}</td><td>{t.modelName}</td><td><span className="pill">{t.provinceCode}</span></td>
+                    <td className="right">{fmtMoney(t.taxableBase)}</td><td className="right">{fmtMoney(t.vatAmount)}</td>
+                    <td className="right">{fmtMoney(t.registrationFee)}</td><td className="right">{fmtMoney(t.plateFee)}</td>
+                    <td>{t.einvoiceNo ? <Badge text={t.einvoiceNo} css="success" /> : <span className="muted">Chưa xuất</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'outbox' && (
+        <div className="card">
+          <h2>10. Tiến độ Bàn giao PDI &amp; Trạng thái Fleet Connectors ({bi.outboxSentCount} Sent · {bi.outboxFailedCount} Failed)</h2>
+          <div className="table-wrap" style={{ marginBottom: 0 }}>
+            <table>
+              <thead><tr><th>Mã Deal</th><th>Khách hàng</th><th>Mẫu xe</th><th>VIN</th><th>Trạng thái</th><th>PDI</th><th>Điều kiện Giao xe</th><th className="right">Mở</th></tr></thead>
+              <tbody>
+                {(data.deliveryPipeline || []).map(p => (
+                  <tr key={p.dealId}>
+                    <td><strong>{p.dealCode}</strong></td><td>{p.customerName}</td><td>{p.modelName}</td><td>{p.vin || '—'}</td>
+                    <td><Badge text={p.statusText} css={p.isReadyForHandover ? 'success' : 'warning'} /></td>
+                    <td>{p.pdiPassedCount}/{p.pdiTotalCount}</td>
+                    <td style={{ fontSize: 12 }}>
+                      {p.isReadyForHandover ? <span style={{ color: 'var(--success)', fontWeight: 600 }}>Đủ điều kiện</span> : <span style={{ color: 'var(--danger)' }}>{p.blockingReasons.join(' · ')}</span>}
+                    </td>
+                    <td className="right"><Link className="btn ghost xs" to={`/handover?dealId=${p.dealId}`}>PDI →</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </>
   )
 }

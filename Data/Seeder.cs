@@ -283,6 +283,331 @@ public static class Seeder
             db.HandoverChecklists.Add(hc);
         }
         await db.SaveChangesAsync();
+
+        await SeedWave2And3DataAsync(db, orgId, modelsByCode, leadsByCode, now, today);
+    }
+
+    private static async Task SeedWave2And3DataAsync(
+        AppDbContext db,
+        Guid orgId,
+        Dictionary<string, VehicleModel> modelsByCode,
+        Dictionary<string, Lead> leadsByCode,
+        DateTime now,
+        DateTime today)
+    {
+        // 6. Chi nhánh Showroom
+        if (!await db.ShowroomBranches.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.ShowroomBranches.AddRange(
+                new ShowroomBranch { OrgId = orgId, BranchCode = "SR-HN-01", BranchName = "Showroom 3S Cầu Giấy", Region = "Miền Bắc", ProvinceCode = "HN", Address = "Số 16 Phạm Hùng, Nam Từ Liêm, Hà Nội", Phone = "024-3795-8888", ManagerName = "Nguyễn Hoàng Việt", BayCount = 18 },
+                new ShowroomBranch { OrgId = orgId, BranchCode = "SR-HN-02", BranchName = "Showroom 3S Long Biên", Region = "Miền Bắc", ProvinceCode = "HN", Address = "Số 5 Nguyễn Văn Linh, Long Biên, Hà Nội", Phone = "024-3650-9999", ManagerName = "Trần Minh Quang", BayCount = 14 },
+                new ShowroomBranch { OrgId = orgId, BranchCode = "SR-HP-01", BranchName = "Showroom 3S Hải Phòng", Region = "Miền Bắc", ProvinceCode = "HP", Address = "KĐT Vinhomes Imperia, Hồng Bàng, Hải Phòng", Phone = "0225-388-6688", ManagerName = "Lê Thành Đạt", BayCount = 12 },
+                new ShowroomBranch { OrgId = orgId, BranchCode = "SR-DN-01", BranchName = "Showroom 3S Đà Nẵng", Region = "Miền Trung", ProvinceCode = "DN", Address = "Số 180 Nguyễn Hữu Thọ, Hải Châu, Đà Nẵng", Phone = "0236-365-5566", ManagerName = "Phạm Văn Hải", BayCount = 10 },
+                new ShowroomBranch { OrgId = orgId, BranchCode = "SR-HCM-01", BranchName = "Showroom 3S Quận 7", Region = "Miền Nam", ProvinceCode = "HCM", Address = "Số 45 Nguyễn Văn Linh, Quận 7, TP.HCM", Phone = "028-5412-7788", ManagerName = "Đoàn Ngọc Tuấn", BayCount = 20 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 7. Tư vấn bán hàng (Sales Consultants)
+        if (!await db.SalesConsultants.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.SalesConsultants.AddRange(
+                new SalesConsultant { OrgId = orgId, StaffCode = "TVBH-01", FullName = "Sale Hoa", Phone = "0901001001", Email = "hoa.sale@minishowroom.vn", BranchCode = "SR-HN-01", TeamName = "Nhóm Sedan & B-SUV", MonthlyTargetUnits = 6, MaxDiscountLimitPct = 5m, CommissionTier = "Senior" },
+                new SalesConsultant { OrgId = orgId, StaffCode = "TVBH-02", FullName = "Sale Nam", Phone = "0901001002", Email = "nam.sale@minishowroom.vn", BranchCode = "SR-HN-01", TeamName = "Nhóm C/D-SUV", MonthlyTargetUnits = 6, MaxDiscountLimitPct = 5m, CommissionTier = "Senior" },
+                new SalesConsultant { OrgId = orgId, StaffCode = "TVBH-03", FullName = "Sale Tuấn", Phone = "0901001003", Email = "tuan.sale@minishowroom.vn", BranchCode = "SR-HN-02", TeamName = "Nhóm Xe điện EV", MonthlyTargetUnits = 5, MaxDiscountLimitPct = 6m, CommissionTier = "Lead" },
+                new SalesConsultant { OrgId = orgId, StaffCode = "TVBH-04", FullName = "Sale Thảo", Phone = "0901001004", Email = "thao.sale@minishowroom.vn", BranchCode = "SR-HCM-01", TeamName = "Nhóm MPV & E-SUV", MonthlyTargetUnits = 5, MaxDiscountLimitPct = 5m, CommissionTier = "Standard" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 8. Biểu thuế LPTB & Biển số VN 2026
+        if (!await db.RegistrationFeeRules.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            foreach (var p in TaxAndLoanService.Provinces.Take(10))
+            {
+                db.RegistrationFeeRules.Add(new RegistrationFeeRule
+                {
+                    OrgId = orgId,
+                    ProvinceCode = p.Code,
+                    ProvinceName = p.Name,
+                    FeeZone = p.FeeZone,
+                    PassengerLptbPct = Math.Round(p.RegistrationRate * 100m, 1),
+                    PickupLptbPct = Math.Round(p.RegistrationRate * 60m, 1),
+                    EvLptbPct = 0m,
+                    PlateFeeVnd = p.PlateFee,
+                    LegalNote = p.LegalNote
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // 9. Ngân hàng đối tác
+        if (!await db.BankPartners.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.BankPartners.AddRange(
+                new BankPartner { OrgId = orgId, BankCode = "TCB", BankName = "Techcombank Auto", PreferentialRatePct = 7.9m, MaxLtvPct = 85m, MaxTermMonths = 96, SlaApprovalHours = 12, RmContactName = "Nguyễn Thu Hà", RmPhone = "0988111222" },
+                new BankPartner { OrgId = orgId, BankCode = "VCB", BankName = "Vietcombank", PreferentialRatePct = 7.5m, MaxLtvPct = 80m, MaxTermMonths = 84, SlaApprovalHours = 24, RmContactName = "Trần Đức Thắng", RmPhone = "0988333444" },
+                new BankPartner { OrgId = orgId, BankCode = "VPB", BankName = "VPBank Auto", PreferentialRatePct = 8.4m, MaxLtvPct = 85m, MaxTermMonths = 96, SlaApprovalHours = 4, RmContactName = "Phạm Lan Anh", RmPhone = "0988555666" },
+                new BankPartner { OrgId = orgId, BankCode = "BIDV", BankName = "BIDV", PreferentialRatePct = 7.6m, MaxLtvPct = 80m, MaxTermMonths = 84, SlaApprovalHours = 24, RmContactName = "Lê Hoàng Minh", RmPhone = "0988777888" },
+                new BankPartner { OrgId = orgId, BankCode = "VIB", BankName = "VIB Auto", PreferentialRatePct = 8.1m, MaxLtvPct = 80m, MaxTermMonths = 96, SlaApprovalHours = 8, RmContactName = "Vũ Gia Khánh", RmPhone = "0988999000" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 10. Gói phụ kiện & Khuyến mãi
+        if (!await db.AccessoryPackages.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.AccessoryPackages.AddRange(
+                new AccessoryPackage { OrgId = orgId, PackageCode = "PK-3M-CRYSTAL", PackageName = "Gói dán phim cách nhiệt 3M Crystalline toàn xe", Category = "Phim cách nhiệt", CostPrice = 8_500_000m, RetailPrice = 14_500_000m, ApplicableModels = "ALL" },
+                new AccessoryPackage { OrgId = orgId, PackageCode = "PK-COMBO-3S", PackageName = "Combo Thảm 6D + Cam hành trình Vietmap + Bậc bước", Category = "Combo 3S", CostPrice = 5_800_000m, RetailPrice = 10_000_000m, ApplicableModels = "ALL" },
+                new AccessoryPackage { OrgId = orgId, PackageCode = "PK-EV-WALLBOX", PackageName = "Bộ sạc tại nhà Wallbox 7.4kW + Lắp đặt chuẩn EV", Category = "Sạc xe điện", CostPrice = 12_000_000m, RetailPrice = 19_500_000m, ApplicableModels = "IONIQ5" },
+                new AccessoryPackage { OrgId = orgId, PackageCode = "PK-CERAMIC", PackageName = "Phủ Ceramic Pro 9H bảo vệ sơn 3 năm", Category = "Chăm sóc sơn", CostPrice = 6_200_000m, RetailPrice = 11_000_000m, ApplicableModels = "SANTA,PALISADE,TUC" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.PromotionCampaigns.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.PromotionCampaigns.AddRange(
+                new PromotionCampaign { OrgId = orgId, PromoCode = "KM-SUV-26", PromoName = "Ưu đãi trước bạ SUV tháng cao điểm", DiscountType = "Amount", DiscountValue = 25_000_000m, ApplicableModelCodes = "TUC,SANTA,PALISADE", TotalBudget = 800_000_000m, RedeemedAmount = 125_000_000m },
+                new PromotionCampaign { OrgId = orgId, PromoCode = "KM-EV-GREEN", PromoName = "Tặng sạc Wallbox + Miễn phí sạc 1 năm IONIQ 5", DiscountType = "AccessoryGift", DiscountValue = 35_000_000m, ApplicableModelCodes = "IONIQ5", TotalBudget = 500_000_000m, RedeemedAmount = 70_000_000m },
+                new PromotionCampaign { OrgId = orgId, PromoCode = "KM-LOYAL-5", PromoName = "Giảm thêm 2% cho khách hàng nâng đời / giới thiệu", DiscountType = "Percent", DiscountValue = 2m, ApplicableModelCodes = "ALL", TotalBudget = 300_000_000m, RedeemedAmount = 45_000_000m }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 11. Reason Codes chuẩn BI Pareto
+        if (!await db.ReasonCodes.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.ReasonCodes.AddRange(
+                new ReasonCode { OrgId = orgId, Category = "LeadLost", Code = "COMPETITOR", Title = "Chọn hãng xe đối thủ", Description = "Khách chuyển sang Mazda/Kia/Toyota/VinFast" },
+                new ReasonCode { OrgId = orgId, Category = "LeadLost", Code = "PRICE_HIGH", Title = "Giá lăn bánh cao hơn kỳ vọng", Description = "Chưa khớp ngân sách hoặc ưu đãi" },
+                new ReasonCode { OrgId = orgId, Category = "LeadLost", Code = "USED_CAR", Title = "Chuyển sang mua xe lướt", Description = "Khách ưu tiên xe đã qua sử dụng để tiết kiệm LPTB" },
+                new ReasonCode { OrgId = orgId, Category = "DealCancel", Code = "BANK_REJECT", Title = "Không đạt thẩm định tín dụng NH", Description = "Nợ xấu CIC hoặc không chứng minh được thu nhập" },
+                new ReasonCode { OrgId = orgId, Category = "DealCancel", Code = "ETA_LATE", Title = "Thời gian chờ giao xe / màu quá lâu", Description = "Kho không sẵn màu nội/ngoại thất đúng hạn" },
+                new ReasonCode { OrgId = orgId, Category = "Delay", Code = "PDI_REWORK", Title = "Chờ xử lý kỹ thuật PDI / đăng kiểm", Description = "Phát hiện lỗi thẩm mỹ/linh kiện cần xử lý trước giao" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 12. Kho xe Thực tế (VehicleUnits) — đồng bộ cả xe đã gán vào Deal lẫn xe tồn kho sẵn sàng (0-30, 31-60, 61-90, >90 ngày)
+        if (!await db.VehicleUnits.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            var allDeals = await db.Deals.IgnoreQueryFilters().Include(d => d.Model).Where(d => d.OrgId == orgId).ToListAsync();
+            foreach (var d in allDeals.Where(x => !string.IsNullOrWhiteSpace(x.Vin) && x.Status != DealStatus.Cancelled))
+            {
+                db.VehicleUnits.Add(new VehicleUnit
+                {
+                    OrgId = orgId,
+                    Vin = d.Vin!,
+                    ChassisNo = d.ChassisNo,
+                    EngineNo = d.EngineNo,
+                    ModelId = d.ModelId,
+                    ModelCode = d.Model?.Code ?? "",
+                    ModelName = d.Model?.Name ?? "",
+                    BranchCode = "SR-HN-01",
+                    WarehouseZone = d.Status == DealStatus.Delivered ? "Đã bàn giao" : "Khu chờ giao PDI",
+                    ExteriorColor = d.Color ?? d.Model?.Color ?? "Đen",
+                    Status = d.Status == DealStatus.Delivered ? "Delivered" : "Allocated",
+                    PdiStatus = d.Status == DealStatus.Delivered ? "Passed" : "InProgress",
+                    ArrivalDate = today.AddDays(-Math.Max(15, (int)(now - d.CreatedAt).TotalDays + 14)),
+                    CostPrice = d.Model?.CostPrice ?? 0m,
+                    DealerInvoicePrice = d.Model?.ListPrice ?? d.Price,
+                    ReservedDealId = d.Id,
+                    ReservedDealCode = d.Code
+                });
+            }
+
+            void AddStock(string vin, string eng, string chas, string modelCode, string color, string branch, string zone, int ageDays, string status = "InStock")
+            {
+                if (!modelsByCode.TryGetValue(modelCode, out var m)) return;
+                db.VehicleUnits.Add(new VehicleUnit
+                {
+                    OrgId = orgId, Vin = vin, EngineNo = eng, ChassisNo = chas,
+                    ModelId = m.Id, ModelCode = m.Code, ModelName = m.Name,
+                    BranchCode = branch, WarehouseZone = zone, ExteriorColor = color,
+                    Status = status, PdiStatus = "Passed", ArrivalDate = today.AddDays(-ageDays),
+                    CostPrice = m.CostPrice, DealerInvoicePrice = m.ListPrice
+                });
+            }
+
+            AddStock("KMHACC26STK10001", "G4FL10001", "RLHAC10001", "ACC", "Trắng", "SR-HN-01", "Bãi A1", 12);
+            AddStock("KMHACC26STK10002", "G4FL10002", "RLHAC10002", "ACC", "Đen", "SR-HN-02", "Bãi B2", 28);
+            AddStock("KMHTUC26STK10003", "G4NA10003", "RLHTU10003", "TUC", "Đen", "SR-HN-01", "Sảnh trưng bày", 18);
+            AddStock("KMHTUC26STK10004", "G4NA10004", "RLHTU10004", "TUC", "Trắng", "SR-HP-01", "Bãi HP-01", 46);
+            AddStock("KMHSAN26STK10005", "G4KN10005", "RLHSF10005", "SANTA", "Bạc", "SR-HN-01", "Bãi A2", 37);
+            AddStock("KMHCRE26STK10006", "G4FL10006", "RLHCR10006", "CRETA", "Đỏ", "SR-HCM-01", "Bãi Q7-01", 68);
+            AddStock("KMHELA26STK10007", "G4FJ10007", "RLHEL10007", "ELANTRA", "Xanh Dương", "SR-DN-01", "Bãi ĐN-01", 74);
+            AddStock("KMHCUS26STK10008", "G4KH10008", "RLHCU10008", "CUSTIN", "Xám Kim Loại", "SR-HCM-01", "Sảnh Q7", 21);
+            AddStock("KMHPAL26STK10009", "D4HB10009", "RLHPL10009", "PALISADE", "Đen Ngọc Trai", "SR-HN-01", "Bãi VIP", 96);
+            AddStock("KMHIQ526STK10010", "EV7210010", "RLHIQ10010", "IONIQ5", "Xám Titan", "SR-HN-02", "Trạm sạc EV", 14);
+            AddStock("KMHSTG26STK10011", "G4FL10011", "RLHST10011", "STARGAZER", "Trắng Ngọc", "SR-HCM-01", "Bãi Q7-02", 52, "InTransit");
+            AddStock("KMHVEN26STK10012", "G3LC10012", "RLHVN10012", "VENUE", "Vàng Cát", "SR-HN-01", "Bãi A3", 9);
+            await db.SaveChangesAsync();
+        }
+
+        // 13. Đội xe Lái thử (Demo Vehicles)
+        if (!await db.DemoVehicles.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            void AddDemo(string code, string plate, string modelCode, string branch, int odo)
+            {
+                if (!modelsByCode.TryGetValue(modelCode, out var m)) return;
+                db.DemoVehicles.Add(new DemoVehicle
+                {
+                    OrgId = orgId, VehicleCode = code, PlateNo = plate, ModelId = m.Id, ModelName = m.Name,
+                    BranchCode = branch, CurrentOdo = odo, Status = "Available"
+                });
+            }
+            AddDemo("DEMO-ACC-01", "30A-668.01", "ACC", "SR-HN-01", 4200);
+            AddDemo("DEMO-TUC-01", "30A-668.02", "TUC", "SR-HN-01", 6150);
+            AddDemo("DEMO-SF-01", "30K-889.03", "SANTA", "SR-HN-02", 3400);
+            AddDemo("DEMO-EV5-01", "30K-889.05", "IONIQ5", "SR-HN-01", 2150);
+            AddDemo("DEMO-CUS-01", "51K-772.09", "CUSTIN", "SR-HCM-01", 5120);
+            await db.SaveChangesAsync();
+        }
+
+        // 14. Khách hàng Master (CustomerMaster) + Xe cũ Trade-in
+        if (!await db.CustomerMasters.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.CustomerMasters.AddRange(
+                new CustomerMaster { OrgId = orgId, CustomerCode = "KH-SR-001", CustomerType = "Cá nhân", FullName = "Đỗ Quốc Huy", Phone = "0906666666", Email = "huy.dq@gmail.com", IdentityNo = "001096666666", ProvinceCode = "HN", Address = "Hoàng Mai, Hà Nội", LoyaltyTier = "Vàng", PointsBalance = 18500 },
+                new CustomerMaster { OrgId = orgId, CustomerCode = "KH-SR-002", CustomerType = "Doanh nghiệp", FullName = "Hoàng Ngọc Lan", Phone = "0912778899", Email = "lan.hn@vingroup.net", TaxCode = "0108991122", ProvinceCode = "HN", Address = "Long Biên, Hà Nội", LoyaltyTier = "Kim cương", PointsBalance = 42000 },
+                new CustomerMaster { OrgId = orgId, CustomerCode = "KH-SR-003", CustomerType = "Cá nhân", FullName = "Lê Hoàng Cường", Phone = "0903333333", IdentityNo = "027093333333", ProvinceCode = "BN", Address = "TP Bắc Ninh, Bắc Ninh", LoyaltyTier = "Bạc", PointsBalance = 5000 },
+                new CustomerMaster { OrgId = orgId, CustomerCode = "KH-SR-004", CustomerType = "Cá nhân", FullName = "Bùi Tiến Dũng", Phone = "0988334455", IdentityNo = "022088334455", ProvinceCode = "QN", Address = "Hạ Long, Quảng Ninh", LoyaltyTier = "Vàng", PointsBalance = 12000 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.TradeInAppraisals.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.TradeInAppraisals.AddRange(
+                new TradeInAppraisal { OrgId = orgId, AppraisalNo = "TDIN-2603-01", CustomerName = "Lê Hoàng Cường", CustomerPhone = "0903333333", BrandModel = "Hyundai Kona 2.0 Đặc biệt", ManufactureYear = 2021, PlateNo = "99A-456.78", OdoKm = 48000, ConditionGrade = "A", OfferedPrice = 515_000_000m, ApprovedPrice = 515_000_000m, Status = "Accepted", AppraiserName = "KTV Xe cũ Tuấn", Note = "Xe chính chủ, bảo dưỡng hãng đủ kỳ" },
+                new TradeInAppraisal { OrgId = orgId, AppraisalNo = "TDIN-2603-02", CustomerName = "Ngô Thị Mai Hương", CustomerPhone = "0936554433", BrandModel = "Kia Seltos 1.4 Premium", ManufactureYear = 2022, PlateNo = "51H-882.19", OdoKm = 36500, ConditionGrade = "B+", OfferedPrice = 545_000_000m, ApprovedPrice = 540_000_000m, Status = "Offered", AppraiserName = "KTV Xe cũ Minh", Note = "Đổi sang Custin 2.0T" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        // 15. Báo giá Showroom (ShowroomQuotations) & Phê duyệt CK >5% / >10%
+        if (!await db.ShowroomQuotations.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            if (leadsByCode.TryGetValue("LD-SR-0002", out var l2) && modelsByCode.TryGetValue("TUC", out var mTuc))
+                db.ShowroomQuotations.Add(new ShowroomQuotation { OrgId = orgId, QuoteNo = "BG-SR-001", LeadId = l2.Id, ModelId = mTuc.Id, CustomerName = l2.Name, CustomerPhone = l2.Phone, BranchCode = "SR-HP-01", SalesPerson = "Sale Nam", ProvinceCode = "HP", VehicleListPrice = mTuc.ListPrice, DiscountAmount = 15_000_000m, AccessoriesAmount = 10_000_000m, RollingEstimateTotal = 1_068_000_000m, DiscountPct = 1.6m, ApprovalTier = "Auto", ApprovalStatus = "SentToCustomer", ValidUntil = today.AddDays(12) });
+            if (leadsByCode.TryGetValue("LD-SR-0009", out var l9) && modelsByCode.TryGetValue("CUSTIN", out var mCus))
+                db.ShowroomQuotations.Add(new ShowroomQuotation { OrgId = orgId, QuoteNo = "BG-SR-002", LeadId = l9.Id, ModelId = mCus.Id, CustomerName = l9.Name, CustomerPhone = l9.Phone, BranchCode = "SR-HCM-01", SalesPerson = "Sale Tuấn", ProvinceCode = "HCM", VehicleListPrice = mCus.ListPrice, DiscountAmount = 72_000_000m, AccessoriesAmount = 10_000_000m, RollingEstimateTotal = 1_042_000_000m, DiscountPct = 7.21m, ApprovalTier = "Manager", ApprovalStatus = "PendingManager", Note = "Đề xuất chiết khấu 7.21% cạnh tranh MPV đối thủ", ValidUntil = today.AddDays(10) });
+            if (leadsByCode.TryGetValue("LD-SR-0010", out var l10) && modelsByCode.TryGetValue("ELANTRA", out var mEla))
+                db.ShowroomQuotations.Add(new ShowroomQuotation { OrgId = orgId, QuoteNo = "BG-SR-003", LeadId = l10.Id, ModelId = mEla.Id, CustomerName = l10.Name, CustomerPhone = l10.Phone, BranchCode = "SR-DN-01", SalesPerson = "Sale Thảo", ProvinceCode = "DN", VehicleListPrice = mEla.ListPrice, DiscountAmount = 95_000_000m, AccessoriesAmount = 10_000_000m, RollingEstimateTotal = 795_000_000m, DiscountPct = 11.89m, ApprovalTier = "Director", ApprovalStatus = "PendingDirector", Note = "Chiết khấu đặc biệt >10% xe tồn màu Xanh", ValidUntil = today.AddDays(7) });
+            await db.SaveChangesAsync();
+        }
+
+        // 16. Phiếu thu (PaymentReceipts) & Hồ sơ Vay (LoanApplications) & Outbox & Audit
+        var seededDealsAll = await db.Deals.IgnoreQueryFilters().Include(d => d.Lead).Where(d => d.OrgId == orgId).ToListAsync();
+        if (!await db.PaymentReceipts.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            int seq = 1;
+            foreach (var d in seededDealsAll.Where(x => x.DepositAmount > 0 && x.Status != DealStatus.Cancelled))
+            {
+                db.PaymentReceipts.Add(new PaymentReceipt
+                {
+                    OrgId = orgId,
+                    ReceiptNo = $"PT-2603-{seq++:D3}",
+                    DealId = d.Id,
+                    DealCode = d.Code,
+                    CustomerName = d.BuyerName ?? d.Lead?.Name ?? "",
+                    ReceiptType = "Deposit",
+                    PaymentMethod = d.PaymentMethod == PayMethod.Cash ? "Tiền mặt" : "VietQR",
+                    BankRefNo = $"FT2603{seq:D5}",
+                    Amount = d.DepositAmount,
+                    VerificationStatus = "Verified",
+                    VerifiedBy = "Kế toán Minh",
+                    VerifiedAt = d.DepositAt ?? now.AddDays(-2),
+                    CreatedAt = d.DepositAt ?? now.AddDays(-2)
+                });
+                if (d.Status == DealStatus.Delivered && d.Remaining > 0)
+                {
+                    db.PaymentReceipts.Add(new PaymentReceipt
+                    {
+                        OrgId = orgId,
+                        ReceiptNo = $"PT-2603-{seq++:D3}",
+                        DealId = d.Id,
+                        DealCode = d.Code,
+                        CustomerName = d.BuyerName ?? d.Lead?.Name ?? "",
+                        ReceiptType = "Counterpart",
+                        PaymentMethod = "Chuyển khoản NH",
+                        BankRefNo = $"FT2603{seq:D5}",
+                        Amount = d.Remaining,
+                        VerificationStatus = "Verified",
+                        VerifiedBy = "Kế toán Minh",
+                        VerifiedAt = d.DeliveredAt ?? now.AddDays(-1),
+                        CreatedAt = d.DeliveredAt ?? now.AddDays(-1)
+                    });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.LoanApplications.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            int seq = 1;
+            foreach (var d in seededDealsAll.Where(x => x.PaymentMethod == PayMethod.Installment && x.LoanAmount > 0))
+            {
+                var st = d.Status == DealStatus.Delivered
+                    ? "Disbursed"
+                    : d.Status == DealStatus.Deposited ? "GuaranteeIssued" : "Submitted";
+                db.LoanApplications.Add(new LoanApplication
+                {
+                    OrgId = orgId,
+                    LoanNo = $"LN-2603-{seq++:D3}",
+                    DealId = d.Id,
+                    DealCode = d.Code,
+                    CustomerName = d.BuyerName ?? d.Lead?.Name ?? "",
+                    BankCode = d.BankName?.Contains("Vietcombank") == true ? "VCB" : d.BankName?.Contains("BIDV") == true ? "BIDV" : d.BankName?.Contains("VPBank") == true ? "VPB" : "TCB",
+                    BankName = d.BankName ?? "Techcombank Auto",
+                    LoanAmount = d.LoanAmount,
+                    LtvPct = d.Price > 0 ? Math.Round(d.LoanAmount * 100m / d.Price, 1) : 75m,
+                    TermMonths = d.LoanTermMonths > 0 ? d.LoanTermMonths : 60,
+                    InterestRatePct = d.AnnualInterestRate > 0 ? d.AnnualInterestRate : 7.9m,
+                    Status = st,
+                    GuaranteeNo = st is "GuaranteeIssued" or "Disbursed" ? $"BL-{d.Code}" : null,
+                    GuaranteeAmount = st is "GuaranteeIssued" or "Disbursed" ? d.LoanAmount : 0m,
+                    DisbursedAt = st == "Disbursed" ? d.DeliveredAt : null,
+                    CreatedAt = d.CreatedAt.AddHours(6)
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.IntegrationOutboxes.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            int evSeq = 1;
+            foreach (var d in seededDealsAll.Where(x => x.Status == DealStatus.Delivered).Take(2))
+            {
+                db.IntegrationOutboxes.AddRange(
+                    new IntegrationOutbox { OrgId = orgId, EventNo = $"EV-2603-{evSeq++:D3}", DealId = d.Id, DealCode = d.Code, TargetService = "QinvoiceLite", Endpoint = "/api/v1/invoices/xml-tt78", PayloadSummary = $"HĐĐT {d.EinvoiceNo} ({d.FinalPrice:N0} đ)", Status = "Sent", HttpStatus = 200, ResponseSummary = "Đã cấp mã CQT TT78", SentAt = d.DeliveredAt },
+                    new IntegrationOutbox { OrgId = orgId, EventNo = $"EV-2603-{evSeq++:D3}", DealId = d.Id, DealCode = d.Code, TargetService = "MiniInsurance", Endpoint = "/api/ext/auto-policy", PayloadSummary = $"HĐBH {d.InsurancePolicyCode} · VIN {d.Vin}", Status = "Sent", HttpStatus = 200, ResponseSummary = "Cấp đơn TNDS thành công", SentAt = d.DeliveredAt },
+                    new IntegrationOutbox { OrgId = orgId, EventNo = $"EV-2603-{evSeq++:D3}", DealId = d.Id, DealCode = d.Code, TargetService = "MiniStamp", Endpoint = "/api/ext/vehicle-stamp", PayloadSummary = $"Tem QR {d.WarrantyStampCode}", Status = "Sent", HttpStatus = 200, ResponseSummary = "Kích hoạt tem bảo hành", SentAt = d.DeliveredAt },
+                    new IntegrationOutbox { OrgId = orgId, EventNo = $"EV-2603-{evSeq++:D3}", DealId = d.Id, DealCode = d.Code, TargetService = "MiniLoyalty", Endpoint = "/api/ext/auto-earn", PayloadSummary = d.LoyaltyInfo ?? "Tích điểm giao xe", Status = "Sent", HttpStatus = 200, ResponseSummary = "Đã cộng điểm thành viên", SentAt = d.DeliveredAt },
+                    new IntegrationOutbox { OrgId = orgId, EventNo = $"EV-2603-{evSeq++:D3}", DealId = d.Id, DealCode = d.Code, TargetService = "MiniNotify", Endpoint = "/api/send", PayloadSummary = $"SMS chúc mừng {d.BuyerPhone}", Status = "Failed", HttpStatus = 504, ResponseSummary = "Timeout cổng SMS nhà mạng — sẵn sàng Retry", RetryCount = 1 }
+                );
+            }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.AuditLogs.IgnoreQueryFilters().AnyAsync(x => x.OrgId == orgId))
+        {
+            db.AuditLogs.AddRange(
+                new AuditLog { OrgId = orgId, EntityType = "ShowroomQuotation", EntityCode = "BG-SR-003", Action = "SubmitApproval", FromState = "Draft", ToState = "PendingDirector", Actor = "Sale Thảo", Detail = "Trình Giám đốc duyệt chiết khấu 11.89% (>10%)", CreatedAt = now.AddDays(-2) },
+                new AuditLog { OrgId = orgId, EntityType = "Deal", EntityCode = "DL-SR-003", Action = "CompleteHandover", FromState = "Deposited", ToState = "Delivered", Actor = "KTV Trưởng Hùng", Detail = "Hoàn tất PDI 12/12, phát hành HĐĐT TT78 & bàn giao xe Tucson", CreatedAt = now.AddDays(-2) },
+                new AuditLog { OrgId = orgId, EntityType = "LoanApplication", EntityCode = "LN-2603-002", Action = "GuaranteeIssued", FromState = "Appraised", ToState = "GuaranteeIssued", Actor = "Vietcombank RM", Detail = "Phát hành thư bảo lãnh giải ngân 900.000.000 đ", CreatedAt = now.AddDays(-1) }
+            );
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task ExecutePgDdlAsync(System.Data.Common.DbConnection conn, string sql)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private static async Task MigratePostgresAsync(AppDbContext db)
@@ -315,14 +640,17 @@ public static class Seeder
         Add("Leads", "ProvinceCode", "text"); Add("Leads", "FunnelStage", "integer NOT NULL DEFAULT 0");
         Add("Leads", "LostReason", "text");
 
-        Add("TestDrives", "DriverLicenseNo", "text"); Add("TestDrives", "SalesPerson", "text");
-        Add("TestDrives", "OdoStart", "integer"); Add("TestDrives", "OdoEnd", "integer");
-        Add("TestDrives", "FeedbackScore", "integer");
+        Add("TestDrives", "DriverLicenseNo", "text"); Add("TestDrives", "DemoVehicleCode", "text");
+        Add("TestDrives", "SalesPerson", "text"); Add("TestDrives", "OdoStart", "integer");
+        Add("TestDrives", "OdoEnd", "integer"); Add("TestDrives", "FeedbackScore", "integer");
 
-        foreach (var c in new[] { "VatAmount", "RegistrationFee", "PlateFee", "InsuranceAmount", "AccessoriesAmount", "LoanAmount", "TaxBasePrice" })
+        foreach (var c in new[] { "VatAmount", "RegistrationFee", "PlateFee", "InsuranceAmount", "AccessoriesAmount", "LoanAmount", "TaxBasePrice", "ForfeitFee", "RefundAmount" })
             Add("Deals", c, "numeric(18,2) NOT NULL DEFAULT 0");
         Add("Deals", "IsPriceVatInclusive", "boolean NOT NULL DEFAULT true");
         Add("Deals", "ProvinceCode", "text");
+        Add("Deals", "BranchCode", "text");
+        Add("Deals", "QuotationNo", "text");
+        Add("Deals", "TradeInAppraisalId", "integer");
         Add("Deals", "PaymentMethod", "integer NOT NULL DEFAULT 0");
         Add("Deals", "LoanTermMonths", "integer NOT NULL DEFAULT 60");
         Add("Deals", "AnnualInterestRate", "numeric(5,2) NOT NULL DEFAULT 7.9");
@@ -337,16 +665,45 @@ public static class Seeder
         Add("Deals", "WarrantyStampCode", "text");
         Add("Deals", "LoyaltyInfo", "text");
 
-        foreach (var t in new[] { "Models", "Leads", "TestDrives", "Deals", "HandoverChecklists" })
+        // Wave 2-3 Tables in Postgres
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"ShowroomBranches\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BranchCode\" text NOT NULL DEFAULT '', \"BranchName\" text NOT NULL DEFAULT '', \"Region\" text NOT NULL DEFAULT '', \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"Address\" text NULL, \"Phone\" text NULL, \"ManagerName\" text NULL, \"BayCount\" integer NOT NULL DEFAULT 12, \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"VehicleUnits\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"Vin\" text NOT NULL DEFAULT '', \"ChassisNo\" text NULL, \"EngineNo\" text NULL, \"ModelId\" integer NOT NULL DEFAULT 0, \"ModelCode\" text NOT NULL DEFAULT '', \"ModelName\" text NOT NULL DEFAULT '', \"BranchCode\" text NOT NULL DEFAULT 'SR-HN-01', \"WarehouseZone\" text NOT NULL DEFAULT '', \"ExteriorColor\" text NOT NULL DEFAULT '', \"InteriorColor\" text NOT NULL DEFAULT 'Đen', \"ProductionYear\" integer NOT NULL DEFAULT 2026, \"Status\" text NOT NULL DEFAULT 'InStock', \"PdiStatus\" text NOT NULL DEFAULT 'Passed', \"ArrivalDate\" timestamp NOT NULL DEFAULT now(), \"CostPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"DealerInvoicePrice\" numeric(18,2) NOT NULL DEFAULT 0, \"ReservedDealId\" integer NULL, \"ReservedDealCode\" text NULL, \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"SalesConsultants\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"StaffCode\" text NOT NULL DEFAULT '', \"FullName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Email\" text NULL, \"BranchCode\" text NOT NULL DEFAULT 'SR-HN-01', \"TeamName\" text NOT NULL DEFAULT '', \"MonthlyTargetUnits\" integer NOT NULL DEFAULT 5, \"MaxDiscountLimitPct\" numeric(5,2) NOT NULL DEFAULT 5, \"CommissionTier\" text NOT NULL DEFAULT 'Senior', \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"DemoVehicles\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"VehicleCode\" text NOT NULL DEFAULT '', \"PlateNo\" text NOT NULL DEFAULT '', \"Vin\" text NULL, \"ModelId\" integer NOT NULL DEFAULT 0, \"ModelName\" text NOT NULL DEFAULT '', \"BranchCode\" text NOT NULL DEFAULT 'SR-HN-01', \"CurrentOdo\" integer NOT NULL DEFAULT 0, \"InsuranceExpiry\" timestamp NOT NULL DEFAULT now(), \"Status\" text NOT NULL DEFAULT 'Available', \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"CustomerMasters\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"CustomerCode\" text NOT NULL DEFAULT '', \"CustomerType\" text NOT NULL DEFAULT 'Cá nhân', \"FullName\" text NOT NULL DEFAULT '', \"Phone\" text NOT NULL DEFAULT '', \"Email\" text NULL, \"IdentityNo\" text NULL, \"TaxCode\" text NULL, \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"Address\" text NULL, \"LoyaltyTier\" text NOT NULL DEFAULT 'Bạc', \"PointsBalance\" integer NOT NULL DEFAULT 0, \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"RegistrationFeeRules\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ProvinceCode\" text NOT NULL DEFAULT '', \"ProvinceName\" text NOT NULL DEFAULT '', \"FeeZone\" text NOT NULL DEFAULT '', \"PassengerLptbPct\" numeric(5,2) NOT NULL DEFAULT 12, \"PickupLptbPct\" numeric(5,2) NOT NULL DEFAULT 7.2, \"EvLptbPct\" numeric(5,2) NOT NULL DEFAULT 0, \"PlateFeeVnd\" numeric(18,2) NOT NULL DEFAULT 20000000, \"EffectiveFrom\" timestamp NOT NULL DEFAULT now(), \"LegalNote\" text NULL, \"IsActive\" boolean NOT NULL DEFAULT true)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"AccessoryPackages\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"PackageCode\" text NOT NULL DEFAULT '', \"PackageName\" text NOT NULL DEFAULT '', \"Category\" text NOT NULL DEFAULT '', \"CostPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"RetailPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"Taxable\" boolean NOT NULL DEFAULT true, \"ApplicableModels\" text NULL, \"IsActive\" boolean NOT NULL DEFAULT true)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"PromotionCampaigns\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"PromoCode\" text NOT NULL DEFAULT '', \"PromoName\" text NOT NULL DEFAULT '', \"DiscountType\" text NOT NULL DEFAULT 'Amount', \"DiscountValue\" numeric(18,2) NOT NULL DEFAULT 0, \"ApplicableModelCodes\" text NOT NULL DEFAULT 'ALL', \"TotalBudget\" numeric(18,2) NOT NULL DEFAULT 0, \"RedeemedAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"ValidFrom\" timestamp NOT NULL DEFAULT now(), \"ValidTo\" timestamp NOT NULL DEFAULT now(), \"IsActive\" boolean NOT NULL DEFAULT true)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"BankPartners\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BankCode\" text NOT NULL DEFAULT '', \"BankName\" text NOT NULL DEFAULT '', \"PreferentialRatePct\" numeric(5,2) NOT NULL DEFAULT 7.9, \"MaxLtvPct\" numeric(5,2) NOT NULL DEFAULT 85, \"MaxTermMonths\" integer NOT NULL DEFAULT 96, \"SlaApprovalHours\" integer NOT NULL DEFAULT 24, \"RmContactName\" text NULL, \"RmPhone\" text NULL, \"IsActive\" boolean NOT NULL DEFAULT true)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"ReasonCodes\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"Category\" text NOT NULL DEFAULT '', \"Code\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"Description\" text NULL, \"IsActive\" boolean NOT NULL DEFAULT true)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"TradeInAppraisals\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"AppraisalNo\" text NOT NULL DEFAULT '', \"LeadId\" integer NULL, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NOT NULL DEFAULT '', \"BrandModel\" text NOT NULL DEFAULT '', \"ManufactureYear\" integer NOT NULL DEFAULT 2021, \"PlateNo\" text NOT NULL DEFAULT '', \"Vin\" text NULL, \"OdoKm\" integer NOT NULL DEFAULT 0, \"ConditionGrade\" text NOT NULL DEFAULT 'A', \"OfferedPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"ApprovedPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"Status\" text NOT NULL DEFAULT 'Offered', \"AppraiserName\" text NULL, \"LinkedDealId\" integer NULL, \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"ShowroomQuotations\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"QuoteNo\" text NOT NULL DEFAULT '', \"LeadId\" integer NOT NULL DEFAULT 0, \"ModelId\" integer NOT NULL DEFAULT 0, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerPhone\" text NOT NULL DEFAULT '', \"BranchCode\" text NOT NULL DEFAULT 'SR-HN-01', \"SalesPerson\" text NULL, \"ProvinceCode\" text NOT NULL DEFAULT 'HN', \"VehicleListPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscountAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"AccessoriesAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"RollingEstimateTotal\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscountPct\" numeric(6,2) NOT NULL DEFAULT 0, \"ApprovalTier\" text NOT NULL DEFAULT 'Auto', \"ApprovalStatus\" text NOT NULL DEFAULT 'Draft', \"ApprovedBy\" text NULL, \"RejectReason\" text NULL, \"ConvertedDealId\" integer NULL, \"Note\" text NULL, \"ValidUntil\" timestamp NOT NULL DEFAULT now(), \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"PaymentReceipts\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ReceiptNo\" text NOT NULL DEFAULT '', \"DealId\" integer NOT NULL DEFAULT 0, \"DealCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"ReceiptType\" text NOT NULL DEFAULT 'Deposit', \"PaymentMethod\" text NOT NULL DEFAULT 'VietQR', \"BankRefNo\" text NULL, \"Amount\" numeric(18,2) NOT NULL DEFAULT 0, \"VerificationStatus\" text NOT NULL DEFAULT 'Verified', \"VerifiedBy\" text NULL, \"VerifiedAt\" timestamp NULL, \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"LoanApplications\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"LoanNo\" text NOT NULL DEFAULT '', \"DealId\" integer NOT NULL DEFAULT 0, \"DealCode\" text NOT NULL DEFAULT '', \"CustomerName\" text NOT NULL DEFAULT '', \"BankCode\" text NOT NULL DEFAULT '', \"BankName\" text NOT NULL DEFAULT '', \"LoanAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"LtvPct\" numeric(5,2) NOT NULL DEFAULT 75, \"TermMonths\" integer NOT NULL DEFAULT 60, \"InterestRatePct\" numeric(5,2) NOT NULL DEFAULT 7.9, \"Status\" text NOT NULL DEFAULT 'Submitted', \"GuaranteeNo\" text NULL, \"GuaranteeAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"DisbursedAt\" timestamp NULL, \"RejectReason\" text NULL, \"Note\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"DealVinHistories\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"DealId\" integer NOT NULL DEFAULT 0, \"DealCode\" text NOT NULL DEFAULT '', \"OldVin\" text NULL, \"NewVin\" text NOT NULL DEFAULT '', \"Reason\" text NOT NULL DEFAULT '', \"ChangedBy\" text NOT NULL DEFAULT '', \"ChangedAt\" timestamp NOT NULL DEFAULT now())");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"IntegrationOutboxes\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"EventNo\" text NOT NULL DEFAULT '', \"DealId\" integer NOT NULL DEFAULT 0, \"DealCode\" text NOT NULL DEFAULT '', \"TargetService\" text NOT NULL DEFAULT '', \"Endpoint\" text NOT NULL DEFAULT '', \"PayloadSummary\" text NOT NULL DEFAULT '', \"Status\" text NOT NULL DEFAULT 'Pending', \"HttpStatus\" integer NULL, \"ResponseSummary\" text NULL, \"RetryCount\" integer NOT NULL DEFAULT 0, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"SentAt\" timestamp NULL)");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"AuditLogs\" (\"Id\" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"EntityType\" text NOT NULL DEFAULT '', \"EntityCode\" text NOT NULL DEFAULT '', \"Action\" text NOT NULL DEFAULT '', \"FromState\" text NULL, \"ToState\" text NULL, \"Actor\" text NOT NULL DEFAULT '', \"Detail\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())");
+
+        foreach (var t in new[] { "Models", "Leads", "TestDrives", "Deals", "HandoverChecklists",
+            "ShowroomBranches", "VehicleUnits", "SalesConsultants", "DemoVehicles", "CustomerMasters",
+            "RegistrationFeeRules", "AccessoryPackages", "PromotionCampaigns", "BankPartners", "ReasonCodes",
+            "TradeInAppraisals", "ShowroomQuotations", "PaymentReceipts", "LoanApplications",
+            "DealVinHistories", "IntegrationOutboxes", "AuditLogs" })
             sql.Add($"SELECT setval(pg_get_serial_sequence('{S}.\"{t}\"', 'Id'), COALESCE((SELECT MAX(\"Id\") FROM {S}.\"{t}\"), 1), true)");
 
+        var pgConn = db.Database.GetDbConnection();
+        var closePg = pgConn.State != System.Data.ConnectionState.Open;
+        if (closePg) await pgConn.OpenAsync();
         try
         {
-            await db.Database.ExecuteSqlRawAsync(string.Join(";\n", sql));
+            foreach (var s in sql)
+            {
+                try { await ExecutePgDdlAsync(pgConn, s); } catch { }
+            }
         }
-        catch
+        finally
         {
-            foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+            if (closePg) await pgConn.CloseAsync();
         }
     }
 
@@ -364,17 +721,40 @@ public static class Seeder
             await ExecuteSqliteAsync(conn,
                 "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_HandoverChecklists_OrgId_DealId\" ON \"HandoverChecklists\" (\"OrgId\", \"DealId\");");
 
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"ShowroomBranches\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"BranchCode\" TEXT NOT NULL DEFAULT '', \"BranchName\" TEXT NOT NULL DEFAULT '', \"Region\" TEXT NOT NULL DEFAULT '', \"ProvinceCode\" TEXT NOT NULL DEFAULT 'HN', \"Address\" TEXT NULL, \"Phone\" TEXT NULL, \"ManagerName\" TEXT NULL, \"BayCount\" INTEGER NOT NULL DEFAULT 12, \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"VehicleUnits\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"Vin\" TEXT NOT NULL DEFAULT '', \"ChassisNo\" TEXT NULL, \"EngineNo\" TEXT NULL, \"ModelId\" INTEGER NOT NULL DEFAULT 0, \"ModelCode\" TEXT NOT NULL DEFAULT '', \"ModelName\" TEXT NOT NULL DEFAULT '', \"BranchCode\" TEXT NOT NULL DEFAULT 'SR-HN-01', \"WarehouseZone\" TEXT NOT NULL DEFAULT '', \"ExteriorColor\" TEXT NOT NULL DEFAULT '', \"InteriorColor\" TEXT NOT NULL DEFAULT 'Đen', \"ProductionYear\" INTEGER NOT NULL DEFAULT 2026, \"Status\" TEXT NOT NULL DEFAULT 'InStock', \"PdiStatus\" TEXT NOT NULL DEFAULT 'Passed', \"ArrivalDate\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"CostPrice\" TEXT NOT NULL DEFAULT '0', \"DealerInvoicePrice\" TEXT NOT NULL DEFAULT '0', \"ReservedDealId\" INTEGER NULL, \"ReservedDealCode\" TEXT NULL, \"Note\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"SalesConsultants\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"StaffCode\" TEXT NOT NULL DEFAULT '', \"FullName\" TEXT NOT NULL DEFAULT '', \"Phone\" TEXT NOT NULL DEFAULT '', \"Email\" TEXT NULL, \"BranchCode\" TEXT NOT NULL DEFAULT 'SR-HN-01', \"TeamName\" TEXT NOT NULL DEFAULT '', \"MonthlyTargetUnits\" INTEGER NOT NULL DEFAULT 5, \"MaxDiscountLimitPct\" TEXT NOT NULL DEFAULT '5', \"CommissionTier\" TEXT NOT NULL DEFAULT 'Senior', \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"DemoVehicles\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"VehicleCode\" TEXT NOT NULL DEFAULT '', \"PlateNo\" TEXT NOT NULL DEFAULT '', \"Vin\" TEXT NULL, \"ModelId\" INTEGER NOT NULL DEFAULT 0, \"ModelName\" TEXT NOT NULL DEFAULT '', \"BranchCode\" TEXT NOT NULL DEFAULT 'SR-HN-01', \"CurrentOdo\" INTEGER NOT NULL DEFAULT 0, \"InsuranceExpiry\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"Status\" TEXT NOT NULL DEFAULT 'Available', \"Note\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"CustomerMasters\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"CustomerCode\" TEXT NOT NULL DEFAULT '', \"CustomerType\" TEXT NOT NULL DEFAULT 'Cá nhân', \"FullName\" TEXT NOT NULL DEFAULT '', \"Phone\" TEXT NOT NULL DEFAULT '', \"Email\" TEXT NULL, \"IdentityNo\" TEXT NULL, \"TaxCode\" TEXT NULL, \"ProvinceCode\" TEXT NOT NULL DEFAULT 'HN', \"Address\" TEXT NULL, \"LoyaltyTier\" TEXT NOT NULL DEFAULT 'Bạc', \"PointsBalance\" INTEGER NOT NULL DEFAULT 0, \"IsActive\" INTEGER NOT NULL DEFAULT 1, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"RegistrationFeeRules\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"ProvinceCode\" TEXT NOT NULL DEFAULT '', \"ProvinceName\" TEXT NOT NULL DEFAULT '', \"FeeZone\" TEXT NOT NULL DEFAULT '', \"PassengerLptbPct\" TEXT NOT NULL DEFAULT '12', \"PickupLptbPct\" TEXT NOT NULL DEFAULT '7.2', \"EvLptbPct\" TEXT NOT NULL DEFAULT '0', \"PlateFeeVnd\" TEXT NOT NULL DEFAULT '20000000', \"EffectiveFrom\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"LegalNote\" TEXT NULL, \"IsActive\" INTEGER NOT NULL DEFAULT 1);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"AccessoryPackages\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"PackageCode\" TEXT NOT NULL DEFAULT '', \"PackageName\" TEXT NOT NULL DEFAULT '', \"Category\" TEXT NOT NULL DEFAULT '', \"CostPrice\" TEXT NOT NULL DEFAULT '0', \"RetailPrice\" TEXT NOT NULL DEFAULT '0', \"Taxable\" INTEGER NOT NULL DEFAULT 1, \"ApplicableModels\" TEXT NULL, \"IsActive\" INTEGER NOT NULL DEFAULT 1);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"PromotionCampaigns\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"PromoCode\" TEXT NOT NULL DEFAULT '', \"PromoName\" TEXT NOT NULL DEFAULT '', \"DiscountType\" TEXT NOT NULL DEFAULT 'Amount', \"DiscountValue\" TEXT NOT NULL DEFAULT '0', \"ApplicableModelCodes\" TEXT NOT NULL DEFAULT 'ALL', \"TotalBudget\" TEXT NOT NULL DEFAULT '0', \"RedeemedAmount\" TEXT NOT NULL DEFAULT '0', \"ValidFrom\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"ValidTo\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"IsActive\" INTEGER NOT NULL DEFAULT 1);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"BankPartners\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"BankCode\" TEXT NOT NULL DEFAULT '', \"BankName\" TEXT NOT NULL DEFAULT '', \"PreferentialRatePct\" TEXT NOT NULL DEFAULT '7.9', \"MaxLtvPct\" TEXT NOT NULL DEFAULT '85', \"MaxTermMonths\" INTEGER NOT NULL DEFAULT 96, \"SlaApprovalHours\" INTEGER NOT NULL DEFAULT 24, \"RmContactName\" TEXT NULL, \"RmPhone\" TEXT NULL, \"IsActive\" INTEGER NOT NULL DEFAULT 1);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"ReasonCodes\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"Category\" TEXT NOT NULL DEFAULT '', \"Code\" TEXT NOT NULL DEFAULT '', \"Title\" TEXT NOT NULL DEFAULT '', \"Description\" TEXT NULL, \"IsActive\" INTEGER NOT NULL DEFAULT 1);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"TradeInAppraisals\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"AppraisalNo\" TEXT NOT NULL DEFAULT '', \"LeadId\" INTEGER NULL, \"CustomerName\" TEXT NOT NULL DEFAULT '', \"CustomerPhone\" TEXT NOT NULL DEFAULT '', \"BrandModel\" TEXT NOT NULL DEFAULT '', \"ManufactureYear\" INTEGER NOT NULL DEFAULT 2021, \"PlateNo\" TEXT NOT NULL DEFAULT '', \"Vin\" TEXT NULL, \"OdoKm\" INTEGER NOT NULL DEFAULT 0, \"ConditionGrade\" TEXT NOT NULL DEFAULT 'A', \"OfferedPrice\" TEXT NOT NULL DEFAULT '0', \"ApprovedPrice\" TEXT NOT NULL DEFAULT '0', \"Status\" TEXT NOT NULL DEFAULT 'Offered', \"AppraiserName\" TEXT NULL, \"LinkedDealId\" INTEGER NULL, \"Note\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"ShowroomQuotations\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"QuoteNo\" TEXT NOT NULL DEFAULT '', \"LeadId\" INTEGER NOT NULL DEFAULT 0, \"ModelId\" INTEGER NOT NULL DEFAULT 0, \"CustomerName\" TEXT NOT NULL DEFAULT '', \"CustomerPhone\" TEXT NOT NULL DEFAULT '', \"BranchCode\" TEXT NOT NULL DEFAULT 'SR-HN-01', \"SalesPerson\" TEXT NULL, \"ProvinceCode\" TEXT NOT NULL DEFAULT 'HN', \"VehicleListPrice\" TEXT NOT NULL DEFAULT '0', \"DiscountAmount\" TEXT NOT NULL DEFAULT '0', \"AccessoriesAmount\" TEXT NOT NULL DEFAULT '0', \"RollingEstimateTotal\" TEXT NOT NULL DEFAULT '0', \"DiscountPct\" TEXT NOT NULL DEFAULT '0', \"ApprovalTier\" TEXT NOT NULL DEFAULT 'Auto', \"ApprovalStatus\" TEXT NOT NULL DEFAULT 'Draft', \"ApprovedBy\" TEXT NULL, \"RejectReason\" TEXT NULL, \"ConvertedDealId\" INTEGER NULL, \"Note\" TEXT NULL, \"ValidUntil\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"PaymentReceipts\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"ReceiptNo\" TEXT NOT NULL DEFAULT '', \"DealId\" INTEGER NOT NULL DEFAULT 0, \"DealCode\" TEXT NOT NULL DEFAULT '', \"CustomerName\" TEXT NOT NULL DEFAULT '', \"ReceiptType\" TEXT NOT NULL DEFAULT 'Deposit', \"PaymentMethod\" TEXT NOT NULL DEFAULT 'VietQR', \"BankRefNo\" TEXT NULL, \"Amount\" TEXT NOT NULL DEFAULT '0', \"VerificationStatus\" TEXT NOT NULL DEFAULT 'Verified', \"VerifiedBy\" TEXT NULL, \"VerifiedAt\" TEXT NULL, \"Note\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"LoanApplications\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"LoanNo\" TEXT NOT NULL DEFAULT '', \"DealId\" INTEGER NOT NULL DEFAULT 0, \"DealCode\" TEXT NOT NULL DEFAULT '', \"CustomerName\" TEXT NOT NULL DEFAULT '', \"BankCode\" TEXT NOT NULL DEFAULT '', \"BankName\" TEXT NOT NULL DEFAULT '', \"LoanAmount\" TEXT NOT NULL DEFAULT '0', \"LtvPct\" TEXT NOT NULL DEFAULT '75', \"TermMonths\" INTEGER NOT NULL DEFAULT 60, \"InterestRatePct\" TEXT NOT NULL DEFAULT '7.9', \"Status\" TEXT NOT NULL DEFAULT 'Submitted', \"GuaranteeNo\" TEXT NULL, \"GuaranteeAmount\" TEXT NOT NULL DEFAULT '0', \"DisbursedAt\" TEXT NULL, \"RejectReason\" TEXT NULL, \"Note\" TEXT NULL, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"DealVinHistories\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"DealId\" INTEGER NOT NULL DEFAULT 0, \"DealCode\" TEXT NOT NULL DEFAULT '', \"OldVin\" TEXT NULL, \"NewVin\" TEXT NOT NULL DEFAULT '', \"Reason\" TEXT NOT NULL DEFAULT '', \"ChangedBy\" TEXT NOT NULL DEFAULT '', \"ChangedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"IntegrationOutboxes\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"EventNo\" TEXT NOT NULL DEFAULT '', \"DealId\" INTEGER NOT NULL DEFAULT 0, \"DealCode\" TEXT NOT NULL DEFAULT '', \"TargetService\" TEXT NOT NULL DEFAULT '', \"Endpoint\" TEXT NOT NULL DEFAULT '', \"PayloadSummary\" TEXT NOT NULL DEFAULT '', \"Status\" TEXT NOT NULL DEFAULT 'Pending', \"HttpStatus\" INTEGER NULL, \"ResponseSummary\" TEXT NULL, \"RetryCount\" INTEGER NOT NULL DEFAULT 0, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"SentAt\" TEXT NULL);");
+            await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"AuditLogs\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"EntityType\" TEXT NOT NULL DEFAULT '', \"EntityCode\" TEXT NOT NULL DEFAULT '', \"Action\" TEXT NOT NULL DEFAULT '', \"FromState\" TEXT NULL, \"ToState\" TEXT NULL, \"Actor\" TEXT NOT NULL DEFAULT '', \"Detail\" TEXT NOT NULL DEFAULT '', \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
+
             var delta = new Dictionary<string, (string Col, string Def)[]>
             {
                 ["Models"] = [("TaxBasePrice", "TEXT NOT NULL DEFAULT '0'"), ("CostPrice", "TEXT NOT NULL DEFAULT '0'")],
                 ["Leads"] = [("ProvinceCode", "TEXT NULL"), ("FunnelStage", "INTEGER NOT NULL DEFAULT 0"), ("LostReason", "TEXT NULL")],
-                ["TestDrives"] = [("DriverLicenseNo", "TEXT NULL"), ("SalesPerson", "TEXT NULL"), ("OdoStart", "INTEGER NULL"), ("OdoEnd", "INTEGER NULL"), ("FeedbackScore", "INTEGER NULL")],
+                ["TestDrives"] = [("DriverLicenseNo", "TEXT NULL"), ("DemoVehicleCode", "TEXT NULL"), ("SalesPerson", "TEXT NULL"), ("OdoStart", "INTEGER NULL"), ("OdoEnd", "INTEGER NULL"), ("FeedbackScore", "INTEGER NULL")],
                 ["Deals"] = [
                     ("IsPriceVatInclusive", "INTEGER NOT NULL DEFAULT 1"),
                     ("ProvinceCode", "TEXT NULL"),
                     ("TaxBasePrice", "TEXT NOT NULL DEFAULT '0'"),
                     ("FunnelStage", "INTEGER NOT NULL DEFAULT 3"),
                     ("CancelReason", "TEXT NULL"),
+                    ("BranchCode", "TEXT NULL"),
+                    ("QuotationNo", "TEXT NULL"),
+                    ("ForfeitFee", "TEXT NOT NULL DEFAULT '0'"),
+                    ("RefundAmount", "TEXT NOT NULL DEFAULT '0'"),
+                    ("TradeInAppraisalId", "INTEGER NULL"),
                     ("LoanTermMonths", "INTEGER NOT NULL DEFAULT 60"),
                     ("AnnualInterestRate", "TEXT NOT NULL DEFAULT '7.9'"),
                     ("BankApproved", "INTEGER NOT NULL DEFAULT 0"),

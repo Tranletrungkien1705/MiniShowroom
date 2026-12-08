@@ -179,16 +179,36 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
                 if (body?.code is { } code)
                 {
                     d.InsurancePolicyCode = code;
-                    await db.SaveChangesAsync();
                 }
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
+                {
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-INS", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniInsurance", Endpoint = "/api/ext/auto-policy",
+                    PayloadSummary = $"BH {d.Model?.Name} ({d.BuyerName})", Status = "Sent", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = d.InsurancePolicyCode ?? "OK", SentAt = DateTime.Now
+                });
             }
             else
             {
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
+                {
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-INS", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniInsurance", Endpoint = "/api/ext/auto-policy",
+                    PayloadSummary = $"BH {d.Model?.Name} ({d.BuyerName})", Status = "Failed", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = $"HTTP {(int)res.StatusCode}"
+                });
                 logger?.LogWarning("MiniInsurance returned HTTP {Status} for Deal {DealCode}", (int)res.StatusCode, d.Code);
             }
         }
         catch (Exception ex)
         {
+            db.IntegrationOutboxes.Add(new IntegrationOutbox
+            {
+                OrgId = d.OrgId, EventNo = $"EV-{d.Code}-INS", DealId = d.Id, DealCode = d.Code,
+                TargetService = "MiniInsurance", Endpoint = "/api/ext/auto-policy",
+                PayloadSummary = $"BH {d.Model?.Name} ({d.BuyerName})", Status = "Failed", HttpStatus = 504,
+                ResponseSummary = ex.Message
+            });
             logger?.LogWarning(ex, "MiniInsurance sync failed for Deal {DealCode}", d.Code);
         }
 
@@ -204,19 +224,35 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<VehicleStampResult>();
-                if (body?.qrId is { } qr)
+                if (body?.qrId is { } qr) d.WarrantyStampCode = qr;
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
                 {
-                    d.WarrantyStampCode = qr;
-                    await db.SaveChangesAsync();
-                }
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-STP", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniStamp", Endpoint = "/api/ext/vehicle-stamp",
+                    PayloadSummary = $"Tem QR VIN {d.Vin}", Status = "Sent", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = d.WarrantyStampCode ?? "OK", SentAt = DateTime.Now
+                });
             }
             else
             {
-                logger?.LogWarning("MiniStamp returned HTTP {Status} for Deal {DealCode}", (int)res.StatusCode, d.Code);
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
+                {
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-STP", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniStamp", Endpoint = "/api/ext/vehicle-stamp",
+                    PayloadSummary = $"Tem QR VIN {d.Vin}", Status = "Failed", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = $"HTTP {(int)res.StatusCode}"
+                });
             }
         }
         catch (Exception ex)
         {
+            db.IntegrationOutboxes.Add(new IntegrationOutbox
+            {
+                OrgId = d.OrgId, EventNo = $"EV-{d.Code}-STP", DealId = d.Id, DealCode = d.Code,
+                TargetService = "MiniStamp", Endpoint = "/api/ext/vehicle-stamp",
+                PayloadSummary = $"Tem QR VIN {d.Vin}", Status = "Failed", HttpStatus = 504,
+                ResponseSummary = ex.Message
+            });
             logger?.LogWarning(ex, "MiniStamp sync failed for Deal {DealCode}", d.Code);
         }
 
@@ -229,11 +265,24 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
                 subject = "",
                 body = $"Chuc mung {d.BuyerName} da nhan xe {d.Model?.Name} (HD {d.Code}). BH TNDS: {d.InsurancePolicyCode ?? "dang lap"}."
             });
-            if (!res.IsSuccessStatusCode)
-                logger?.LogWarning("MiniNotify returned HTTP {Status} for Deal {DealCode}", (int)res.StatusCode, d.Code);
+            db.IntegrationOutboxes.Add(new IntegrationOutbox
+            {
+                OrgId = d.OrgId, EventNo = $"EV-{d.Code}-NTF", DealId = d.Id, DealCode = d.Code,
+                TargetService = "MiniNotify", Endpoint = "/api/send",
+                PayloadSummary = $"SMS tới {d.BuyerPhone}", Status = res.IsSuccessStatusCode ? "Sent" : "Failed",
+                HttpStatus = (int)res.StatusCode, ResponseSummary = res.IsSuccessStatusCode ? "OK" : $"HTTP {(int)res.StatusCode}",
+                SentAt = res.IsSuccessStatusCode ? DateTime.Now : null
+            });
         }
         catch (Exception ex)
         {
+            db.IntegrationOutboxes.Add(new IntegrationOutbox
+            {
+                OrgId = d.OrgId, EventNo = $"EV-{d.Code}-NTF", DealId = d.Id, DealCode = d.Code,
+                TargetService = "MiniNotify", Endpoint = "/api/send",
+                PayloadSummary = $"SMS tới {d.BuyerPhone}", Status = "Failed", HttpStatus = 504,
+                ResponseSummary = ex.Message
+            });
             logger?.LogWarning(ex, "MiniNotify sync failed for Deal {DealCode}", d.Code);
         }
 
@@ -250,20 +299,44 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             {
                 var body = await res.Content.ReadFromJsonAsync<AutoEarnResult>();
                 if (body?.memberCode is { } mc)
-                {
                     d.LoyaltyInfo = $"{mc} +{body.earned:N0}đ → {body.balance:N0}đ ({body.rank}){(body.enrolled ? " • hội viên mới" : "")}";
-                    await db.SaveChangesAsync();
-                }
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
+                {
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-LOY", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniLoyalty", Endpoint = "/api/ext/auto-earn",
+                    PayloadSummary = $"Tích điểm {d.FinalPrice:N0} đ", Status = "Sent", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = d.LoyaltyInfo ?? "OK", SentAt = DateTime.Now
+                });
             }
             else
             {
-                logger?.LogWarning("MiniLoyalty returned HTTP {Status} for Deal {DealCode}", (int)res.StatusCode, d.Code);
+                db.IntegrationOutboxes.Add(new IntegrationOutbox
+                {
+                    OrgId = d.OrgId, EventNo = $"EV-{d.Code}-LOY", DealId = d.Id, DealCode = d.Code,
+                    TargetService = "MiniLoyalty", Endpoint = "/api/ext/auto-earn",
+                    PayloadSummary = $"Tích điểm {d.FinalPrice:N0} đ", Status = "Failed", HttpStatus = (int)res.StatusCode,
+                    ResponseSummary = $"HTTP {(int)res.StatusCode}"
+                });
             }
         }
         catch (Exception ex)
         {
+            db.IntegrationOutboxes.Add(new IntegrationOutbox
+            {
+                OrgId = d.OrgId, EventNo = $"EV-{d.Code}-LOY", DealId = d.Id, DealCode = d.Code,
+                TargetService = "MiniLoyalty", Endpoint = "/api/ext/auto-earn",
+                PayloadSummary = $"Tích điểm {d.FinalPrice:N0} đ", Status = "Failed", HttpStatus = 504,
+                ResponseSummary = ex.Message
+            });
             logger?.LogWarning(ex, "MiniLoyalty sync failed for Deal {DealCode}", d.Code);
         }
+
+        if (!string.IsNullOrWhiteSpace(d.Vin))
+        {
+            var unit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.OrgId == d.OrgId && u.Vin == d.Vin);
+            if (unit != null) { unit.Status = "Delivered"; unit.PdiStatus = "Passed"; }
+        }
+        try { await db.SaveChangesAsync(); } catch { /* unique event no already logged */ }
     }
 
     private sealed record AutoPolicyResult(int policyId, string code, string insurer, decimal premium);
@@ -599,6 +672,19 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     {
         var l = await db.Leads.FirstOrDefaultAsync(x => x.Id == td.LeadId)
             ?? throw new KeyNotFoundException("Không tìm thấy lead.");
+        var sched = td.ScheduledAt == default ? DateTime.Now.AddDays(1) : td.ScheduledAt;
+        td.ScheduledAt = sched;
+
+        var winStart = sched.AddMinutes(-15);
+        var winEnd = sched.AddMinutes(15);
+        var conflict = await db.TestDrives
+            .Where(t => t.Status == TestDriveStatus.Scheduled && t.ScheduledAt >= winStart && t.ScheduledAt <= winEnd)
+            .FirstOrDefaultAsync(t =>
+                (!string.IsNullOrWhiteSpace(td.DemoVehicleCode) && t.DemoVehicleCode == td.DemoVehicleCode)
+                || (string.IsNullOrWhiteSpace(td.DemoVehicleCode) && t.ModelId == td.ModelId));
+        if (conflict != null)
+            throw new InvalidOperationException($"Xe lái thử đã có lịch hẹn trùng khung giờ ({conflict.ScheduledAt:dd/MM/yyyy HH:mm}) — vui lòng chọn giờ hoặc xe khác.");
+
         db.TestDrives.Add(td);
         Bump(l, LeadStage.TestDriven);
         await db.SaveChangesAsync();
@@ -746,6 +832,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
                 return (false, $"Chưa đủ điều kiện giao xe: {string.Join(" ", blocking)}");
         }
 
+        var prevStatus = d.Status.ToString();
         d.Status = to;
         if (to == DealStatus.Deposited)
         {
@@ -770,7 +857,18 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             {
                 d.Lead.LostReason = d.CancelReason;
             }
+            if (!string.IsNullOrWhiteSpace(d.Vin))
+            {
+                var unit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == d.Vin);
+                if (unit != null) { unit.Status = "InStock"; unit.ReservedDealId = null; unit.ReservedDealCode = null; }
+            }
         }
+        db.AuditLogs.Add(new AuditLog
+        {
+            OrgId = d.OrgId, EntityType = "Deal", EntityCode = d.Code, Action = $"DealAction:{to}",
+            FromState = prevStatus, ToState = to.ToString(),
+            Actor = d.SalesPerson ?? "showroom", Detail = cancelReason ?? $"Cập nhật thương vụ -> {to}"
+        });
 
         await db.SaveChangesAsync();
         if (to == DealStatus.Delivered) await OnDeliveredAsync(d);
@@ -793,11 +891,21 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         if (await db.Deals.AnyAsync(x => x.Id != dealId && x.Status != DealStatus.Cancelled && x.Vin == normalizedVin))
             return (false, $"Số VIN {normalizedVin} đã được gán cho thương vụ khác.");
 
+        var prevVin = d.Vin;
         d.Vin = normalizedVin;
         d.EngineNo = engineNo?.Trim();
         d.ChassisNo = chassisNo?.Trim();
         if (!string.IsNullOrWhiteSpace(color)) d.Color = color.Trim();
         if (!string.IsNullOrWhiteSpace(plate)) d.LicensePlate = plate.Trim().ToUpperInvariant();
+
+        if (!string.IsNullOrWhiteSpace(prevVin) && !string.Equals(prevVin, normalizedVin, StringComparison.OrdinalIgnoreCase))
+        {
+            var oldUnit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == prevVin);
+            if (oldUnit != null) { oldUnit.Status = "InStock"; oldUnit.ReservedDealId = null; oldUnit.ReservedDealCode = null; }
+        }
+        var newUnit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == normalizedVin);
+        if (newUnit != null) { newUnit.Status = "Allocated"; newUnit.ReservedDealId = d.Id; newUnit.ReservedDealCode = d.Code; }
+
         await db.SaveChangesAsync();
         return (true, "Đã gán xe cho thương vụ.");
     }

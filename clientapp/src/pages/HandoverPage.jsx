@@ -91,7 +91,9 @@ export default function HandoverPage({ orgVersion, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Kiểm tra PDI &amp; Bàn giao xe (Handover Checklist)</h1>
         <div className="sp" />
-        <select style={{ maxWidth: 340 }} value={selectedDealId || ''} onChange={e => loadDetail(Number(e.target.value))}>
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
+        <select style={{ maxWidth: 320 }} value={selectedDealId || ''} onChange={e => loadDetail(Number(e.target.value))}>
           {pipeline.map(p => (
             <option key={p.dealId} value={p.dealId}>
               {p.dealCode} — {p.customerName} ({p.modelName}) [{p.statusText} · PDI {p.pdiPassedCount}/{p.pdiTotalCount}]

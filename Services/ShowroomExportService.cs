@@ -3,9 +3,6 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniShowroom.Data;
 using MiniShowroom.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniShowroom.Services;
 
@@ -19,21 +16,19 @@ public interface IShowroomExportService
     Task<byte[]> BuildConversionFunnelPdfAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default);
     Task<byte[]> BuildCalculatorQuoteWorkbookAsync(LoanSimulationRequest req, CancellationToken ct = default);
     Task<byte[]> BuildCalculatorQuotePdfAsync(LoanSimulationRequest req, CancellationToken ct = default);
+    Task<(byte[] Bytes, string FileName)?> BuildMasterWorkbookAsync(string resource, string? q = null, CancellationToken ct = default);
+    Task<(byte[] Bytes, string FileName)?> BuildMasterPdfAsync(string resource, string? q = null, CancellationToken ct = default);
+    Task<byte[]> BuildEnterpriseBiWorkbookAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default);
+    Task<byte[]> BuildEnterpriseBiPdfAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default);
 }
 
-public sealed class ShowroomExportService(AppDbContext db, IShowroomService showroomSvc) : IShowroomExportService
+public sealed class ShowroomExportService(
+    AppDbContext db,
+    IShowroomService showroomSvc,
+    IEnterpriseShowroomService entSvc) : IShowroomExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
     private static readonly CultureInfo ViCulture = CultureInfo.GetCultureInfo("vi-VN");
     private const string TealHex = "#0F766E";
-    private const string TealLightHex = "#F0FDFA";
-    private const string BorderHex = "#CBD5E1";
-    private const string MutedHex = "#64748B";
-
-    static ShowroomExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
 
     public async Task<byte[]> BuildShowroomWorkbookAsync(CancellationToken ct = default)
     {
@@ -41,6 +36,9 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         var leads = await db.Leads.AsNoTracking().Include(l => l.Model).OrderByDescending(l => l.CreatedAt).ToListAsync(ct);
         var testDrives = await db.TestDrives.AsNoTracking().Include(t => t.Lead).Include(t => t.Model).OrderByDescending(t => t.ScheduledAt).ToListAsync(ct);
         var deals = await db.Deals.AsNoTracking().Include(d => d.Lead).Include(d => d.Model).OrderByDescending(d => d.CreatedAt).ToListAsync(ct);
+        var units = await db.VehicleUnits.AsNoTracking().OrderBy(v => v.ModelCode).ToListAsync(ct);
+        var loans = await db.LoanApplications.AsNoTracking().OrderByDescending(l => l.Id).ToListAsync(ct);
+        var receipts = await db.PaymentReceipts.AsNoTracking().OrderByDescending(p => p.Id).ToListAsync(ct);
 
         using var wb = new XLWorkbook();
 
@@ -48,6 +46,62 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         BuildLeadsSheet(wb.Worksheets.Add("KhachHang_Leads"), leads);
         BuildTestDrivesSheet(wb.Worksheets.Add("LichLaiThu_TestDrives"), testDrives);
         BuildDealsSheet(wb.Worksheets.Add("HopDong_Deals"), deals);
+
+        var wsVin = wb.Worksheets.Add("KhoXe_VIN");
+        WriteHeaderRow(wsVin, ["VIN", "Mã xe", "Mẫu xe", "Chi nhánh", "Màu", "Khu bãi", "Trạng thái", "PDI", "Ngày nhập", "Giá vốn"]);
+        for (int i = 0; i < units.Count; i++)
+        {
+            var r = i + 2;
+            var u = units[i];
+            wsVin.Cell(r, 1).Value = u.Vin;
+            wsVin.Cell(r, 2).Value = u.ModelCode;
+            wsVin.Cell(r, 3).Value = u.ModelName;
+            wsVin.Cell(r, 4).Value = u.BranchCode;
+            wsVin.Cell(r, 5).Value = u.ExteriorColor;
+            wsVin.Cell(r, 6).Value = u.WarehouseZone;
+            wsVin.Cell(r, 7).Value = u.Status;
+            wsVin.Cell(r, 8).Value = u.PdiStatus;
+            wsVin.Cell(r, 9).Value = u.ArrivalDate;
+            wsVin.Cell(r, 9).Style.DateFormat.Format = "dd/MM/yyyy";
+            SetMoneyCell(wsVin.Cell(r, 10), u.CostPrice);
+        }
+        SetColumnWidths(wsVin, 20, 12, 22, 12, 14, 18, 16, 12, 14, 18);
+
+        var wsPay = wb.Worksheets.Add("PhieuThu_TT");
+        WriteHeaderRow(wsPay, ["Số phiếu", "Deal", "Khách hàng", "Loại thu", "Phương thức", "Số tiền", "Đối soát", "Ngày lập"]);
+        for (int i = 0; i < receipts.Count; i++)
+        {
+            var r = i + 2;
+            var p = receipts[i];
+            wsPay.Cell(r, 1).Value = p.ReceiptNo;
+            wsPay.Cell(r, 2).Value = p.DealCode;
+            wsPay.Cell(r, 3).Value = p.CustomerName;
+            wsPay.Cell(r, 4).Value = p.ReceiptType;
+            wsPay.Cell(r, 5).Value = p.PaymentMethod;
+            SetMoneyCell(wsPay.Cell(r, 6), p.Amount);
+            wsPay.Cell(r, 7).Value = p.VerificationStatus;
+            wsPay.Cell(r, 8).Value = p.CreatedAt;
+            wsPay.Cell(r, 8).Style.DateFormat.Format = "dd/MM/yyyy HH:mm";
+        }
+        SetColumnWidths(wsPay, 18, 14, 24, 18, 18, 18, 14, 18);
+
+        var wsLoan = wb.Worksheets.Add("HoSoVay_NganHang");
+        WriteHeaderRow(wsLoan, ["Mã HS", "Deal", "Khách hàng", "Ngân hàng", "Số tiền vay", "LTV %", "Kỳ hạn", "Trạng thái", "Số Bảo lãnh"]);
+        for (int i = 0; i < loans.Count; i++)
+        {
+            var r = i + 2;
+            var l = loans[i];
+            wsLoan.Cell(r, 1).Value = l.LoanNo;
+            wsLoan.Cell(r, 2).Value = l.DealCode;
+            wsLoan.Cell(r, 3).Value = l.CustomerName;
+            wsLoan.Cell(r, 4).Value = l.BankName;
+            SetMoneyCell(wsLoan.Cell(r, 5), l.LoanAmount);
+            wsLoan.Cell(r, 6).Value = l.LtvPct;
+            wsLoan.Cell(r, 7).Value = l.TermMonths;
+            wsLoan.Cell(r, 8).Value = l.Status;
+            wsLoan.Cell(r, 9).Value = l.GuaranteeNo ?? "";
+        }
+        SetColumnWidths(wsLoan, 16, 14, 24, 20, 18, 10, 10, 18, 20);
 
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
@@ -65,111 +119,60 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         var prov = TaxAndLoanService.CalculateRollingCost(listPrice, 0, 0, "ZONE2_10", model.FuelType, model.Segment, model.Seats ?? 5, model.TaxBasePrice, includePhysicalInsurance: false);
         var quoteCode = $"BG-{model.Code}-{DateTime.Now:yyyyMMdd}";
 
-        var bytes = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(28);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#1E293B"));
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · QUẢN TRỊ SHOWROOM 3S",
+            "BẢNG BÁO GIÁ LĂN BÁNH XE Ô TÔ VN 2026",
+            $"{model.Name} ({model.Variant ?? "Tiêu chuẩn"}) · Bảo hành {model.WarrantyMonths} tháng",
+            [$"Số báo giá: {quoteCode}", $"Ngày lập: {DateTime.Now:dd/MM/yyyy}", $"Nhiên liệu: {model.FuelType ?? "—"}"],
+            "MiniShowroom Enterprise — Dự toán lăn bánh chuẩn NĐ 10/2022 & NĐ 51/2025/NĐ-CP");
 
-                page.Header().Element(c => ComposeDocumentHeader(
-                    c,
-                    "MINISHOWROOM — BẢNG BÁO GIÁ LĂN BÁNH XE",
-                    $"Số báo giá: {quoteCode}  |  Ngày lập: {DateTime.Now:dd/MM/yyyy}"));
+        pdf.AddSectionHeading("1. THÔNG TIN MẪU XE & THÔNG SỐ KỸ THUẬT");
+        pdf.AddTwoColumnInfoBoxes(
+            "THÔNG SỐ MẪU XE",
+            [
+                $"Mẫu xe: {model.Name}",
+                $"Mã / Phiên bản: {model.Code} · {model.Variant ?? "Tiêu chuẩn"}",
+                $"Đời xe / Số chỗ: {model.ModelYear?.ToString() ?? "2026"} · {(model.Seats ?? 5)} chỗ"
+            ],
+            "ĐƠN GIÁ & CHÍNH SÁCH",
+            [
+                $"Giá niêm yết (gồm VAT 10%): {FormatVnd(listPrice)}",
+                $"Nhiên liệu / Phân khúc: {model.FuelType ?? "—"} · {model.Segment ?? "—"}",
+                $"Màu sắc / Bảo hành: {model.Color ?? "Đa dạng"} · {model.WarrantyMonths} tháng"
+            ]);
 
-                page.Content().PaddingTop(12).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("2. DỰ TOÁN CHI PHÍ LĂN BÁNH VN 2026 THEO KHU VỰC (ĐVT: VNĐ)");
+        var regLabel = hn.IsElectricBev
+            ? "Lệ phí trước bạ (0% xe điện BEV theo NĐ 51/2025)"
+            : "Lệ phí trước bạ (HN 12% · TP.HCM & Tỉnh 10%)";
+        pdf.AddTable(
+            ["Khoản mục chi phí", "Hà Nội", "TP.HCM", "Tỉnh KV II"],
+            [2.4f, 1.3f, 1.3f, 1.3f],
+            [
+                ["Giá xe niêm yết (đã gồm VAT 10%)", FormatVnd(listPrice), FormatVnd(listPrice), FormatVnd(listPrice)],
+                ["  • Thuế GTGT tách trong giá (10%/1.10)", FormatVnd(hn.ExtractedVat), FormatVnd(hcm.ExtractedVat), FormatVnd(prov.ExtractedVat)],
+                [regLabel, FormatVnd(hn.RegistrationFee), FormatVnd(hcm.RegistrationFee), FormatVnd(prov.RegistrationFee)],
+                ["Phí cấp biển số đăng ký mới (TT 60/2023)", FormatVnd(hn.PlateFee), FormatVnd(hcm.PlateFee), FormatVnd(prov.PlateFee)],
+                ["Phí đăng kiểm lưu hành", FormatVnd(hn.InspectionFee), FormatVnd(hcm.InspectionFee), FormatVnd(prov.InspectionFee)],
+                ["Phí bảo trì đường bộ (12 tháng)", FormatVnd(hn.RoadFee), FormatVnd(hcm.RoadFee), FormatVnd(prov.RoadFee)],
+                ["Bảo hiểm TNDS bắt buộc (1 năm)", FormatVnd(hn.TndsFee), FormatVnd(hcm.TndsFee), FormatVnd(prov.TndsFee)],
+                ["TỔNG CHI PHÍ LĂN BÁNH DỰ KIẾN", FormatVnd(hn.TotalRollingPayable), FormatVnd(hcm.TotalRollingPayable), FormatVnd(prov.TotalRollingPayable)]
+            ],
+            rightAlign: [false, true, true, true]);
 
-                    col.Item().Text("1. THÔNG TIN MẪU XE & THÔNG SỐ KỸ THUẬT").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.8f);
-                            cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.8f);
-                        });
+        pdf.AddInfoBox([
+            "Ghi chú & Điều kiện áp dụng:",
+            "• Giá xe niêm yết đã bao gồm thuế GTGT 10%, không tính chồng VAT hai lần.",
+            "• Xe điện chạy pin (BEV) được miễn 0% LPTB theo NĐ 10/2022 & NĐ 51/2025/NĐ-CP.",
+            "• Báo giá có hiệu lực 15 ngày kể từ ngày phát hành."
+        ]);
 
-                        AddSpecRow(t, "Mẫu xe", model.Name, "Mã xe", model.Code);
-                        AddSpecRow(t, "Phiên bản", model.Variant ?? "Tiêu chuẩn", "Đời xe", model.ModelYear?.ToString() ?? "—");
-                        AddSpecRow(t, "Nhiên liệu", model.FuelType ?? "—", "Số chỗ ngồi", model.Seats.HasValue ? $"{model.Seats} chỗ" : "—");
-                        AddSpecRow(t, "Phân khúc", model.Segment ?? "—", "Màu sắc", model.Color ?? "Đa dạng");
-                        AddSpecRow(t, "Bảo hành", $"{model.WarrantyMonths} tháng", "Giá niêm yết (gồm VAT)", FormatVnd(listPrice), highlightRight: true);
-                    });
+        pdf.AddSignatureRow([
+            ("XÁC NHẬN CỦA KHÁCH HÀNG", "(Ký và ghi rõ họ tên)", "...................................."),
+            ("TƯ VẤN BÁN HÀNG SHOWROOM", "(Ký, ghi rõ họ tên & đóng dấu)", "....................................")
+        ]);
 
-                    col.Item().PaddingTop(4).Text("2. DỰ TOÁN CHI PHÍ LĂN BÁNH VN 2026 THEO KHU VỰC (ĐVT: VNĐ)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(2.4f);
-                            cols.RelativeColumn(1.4f);
-                            cols.RelativeColumn(1.4f);
-                            cols.RelativeColumn(1.4f);
-                        });
-
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Khoản mục chi phí");
-                            HeaderCell(h.Cell(), "Hà Nội", right: true);
-                            HeaderCell(h.Cell(), "TP.HCM", right: true);
-                            HeaderCell(h.Cell(), "Tỉnh KV II", right: true);
-                        });
-
-                        AddQuoteCostRow(t, "Giá xe niêm yết (đã gồm VAT 10%)", FormatVnd(listPrice), FormatVnd(listPrice), FormatVnd(listPrice));
-                        AddQuoteCostRow(t, "  • Trong đó thuế GTGT (10%/1.10)", FormatVnd(hn.ExtractedVat), FormatVnd(hcm.ExtractedVat), FormatVnd(prov.ExtractedVat));
-                        var regLabel = hn.IsElectricBev
-                            ? "Lệ phí trước bạ (0% xe điện BEV theo NĐ 51/2025)"
-                            : "Lệ phí trước bạ (HN 12% · TP.HCM & Tỉnh 10%)";
-                        AddQuoteCostRow(t, regLabel, FormatVnd(hn.RegistrationFee), FormatVnd(hcm.RegistrationFee), FormatVnd(prov.RegistrationFee));
-                        AddQuoteCostRow(t, "Phí cấp biển số đăng ký mới (TT 60/2023)", FormatVnd(hn.PlateFee), FormatVnd(hcm.PlateFee), FormatVnd(prov.PlateFee));
-                        AddQuoteCostRow(t, "Phí đăng kiểm lưu hành", FormatVnd(hn.InspectionFee), FormatVnd(hcm.InspectionFee), FormatVnd(prov.InspectionFee));
-                        AddQuoteCostRow(t, "Phí bảo trì đường bộ (12 tháng)", FormatVnd(hn.RoadFee), FormatVnd(hcm.RoadFee), FormatVnd(prov.RoadFee));
-                        AddQuoteCostRow(t, "Bảo hiểm TNDS bắt buộc (1 năm)", FormatVnd(hn.TndsFee), FormatVnd(hcm.TndsFee), FormatVnd(prov.TndsFee));
-
-                        TotalCell(t.Cell(), "TỔNG CHI PHÍ LĂN BÁNH DỰ KIẾN");
-                        TotalCell(t.Cell(), FormatVnd(hn.TotalRollingPayable), right: true);
-                        TotalCell(t.Cell(), FormatVnd(hcm.TotalRollingPayable), right: true);
-                        TotalCell(t.Cell(), FormatVnd(prov.TotalRollingPayable), right: true);
-                    });
-
-                    col.Item().Background(TealLightHex).Border(0.75f).BorderColor(TealHex).Padding(10).Column(note =>
-                    {
-                        note.Spacing(3);
-                        note.Item().Text("Ghi chú & Điều kiện áp dụng:").Bold().FontColor(TealHex);
-                        note.Item().Text("• Giá xe niêm yết đã bao gồm thuế GTGT 10%, không tính chồng VAT.");
-                        note.Item().Text("• Xe điện chạy pin (BEV) được miễn 0% LPTB theo NĐ 10/2022 & NĐ 51/2025/NĐ-CP.");
-                        note.Item().Text("• Báo giá có hiệu lực trong vòng 15 ngày kể từ ngày phát hành.");
-                    });
-
-                    col.Item().PaddingTop(14).Row(r =>
-                    {
-                        r.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("XÁC NHẬN CỦA KHÁCH HÀNG").Bold();
-                            s.Item().AlignCenter().Text("(Ký và ghi rõ họ tên)").FontSize(8.5f).FontColor(MutedHex);
-                            s.Item().Height(52);
-                            s.Item().AlignCenter().Text("..............................................").FontColor(MutedHex);
-                        });
-                        r.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("TƯ VẤN BÁN HÀNG").Bold();
-                            s.Item().AlignCenter().Text("(Ký, ghi rõ họ tên & đóng dấu Showroom)").FontSize(8.5f).FontColor(MutedHex);
-                            s.Item().Height(52);
-                            s.Item().AlignCenter().Text("..............................................").FontColor(MutedHex);
-                        });
-                    });
-                });
-
-                page.Footer().Element(ComposeFooter);
-            });
-        }).GeneratePdf();
-
-        var safeCode = SanitizeFilePart(model.Code);
-        return (bytes, $"bao-gia-lan-banh-{safeCode}.pdf");
+        return (pdf.Build(), $"bao-gia-lan-banh-{SanitizeFilePart(model.Code)}.pdf");
     }
 
     public async Task<(byte[] Bytes, string FileName)?> BuildDealProposalPdfAsync(int dealId, CancellationToken ct = default)
@@ -188,117 +191,56 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         var statusText = Ui.Deal(deal.Status).text;
         var payMethodText = FormatPayMethod(deal.PaymentMethod);
 
-        var bytes = Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(28);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#1E293B"));
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · HỒ SƠ THƯƠNG VỤ BÁN XE",
+            "PHIẾU ĐỀ NGHỊ CHỐT DEAL & ĐẶT CỌC",
+            $"Mã hồ sơ: {deal.Code} · Khách hàng: {customerName} ({customerPhone})",
+            [$"Trạng thái: {statusText}", $"Ngày lập: {deal.CreatedAt:dd/MM/yyyy}", $"Tỉnh ĐK: {deal.ProvinceCode ?? "HN"}"],
+            "MiniShowroom Enterprise — Phiếu xác nhận chốt thương vụ & thu cọc");
 
-                page.Header().Element(c => ComposeDocumentHeader(
-                    c,
-                    "MINISHOWROOM — PHIẾU ĐỀ NGHỊ CHỐT DEAL & ĐẶT CỌC",
-                    $"Mã hồ sơ: {deal.Code}  |  Trạng thái: {statusText}  |  Ngày lập: {deal.CreatedAt:dd/MM/yyyy}"));
+        pdf.AddSectionHeading("1. THÔNG TIN KHÁCH HÀNG & XE ĐẶT MUA");
+        pdf.AddTwoColumnInfoBoxes(
+            "BÊN MUA XE",
+            [
+                $"Họ tên: {customerName}",
+                $"Số ĐT / CCCD: {customerPhone} · {customerIdNo}",
+                $"Địa chỉ: {customerAddress}"
+            ],
+            "THÔNG TIN XE & BÀN GIAO",
+            [
+                $"Mẫu xe: {deal.Model?.Name ?? "—"} ({deal.Model?.Code ?? "—"})",
+                $"Màu / VIN: {deal.Color ?? deal.Model?.Color ?? "—"} · {deal.Vin ?? "Chờ phân bổ VIN"}",
+                $"TVBH / Hẹn giao: {deal.SalesPerson ?? deal.Lead?.SalesPerson ?? "—"} · {(deal.ExpectedDelivery?.ToString("dd/MM/yyyy") ?? "Thỏa thuận")}"
+            ]);
 
-                page.Content().PaddingTop(12).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading("2. CHI TIẾT GIÁ TRỊ HỢP ĐỒNG & THANH TOÁN (ĐVT: VNĐ)");
+        pdf.AddKeyValueTable([
+            (deal.IsPriceVatInclusive ? "Giá xe theo báo giá (đã gồm VAT 10%)" : "Giá xe chưa VAT", FormatVnd(deal.Price), false),
+            ("Chiết khấu / Khuyến mãi", deal.Discount > 0 ? $"- {FormatVnd(deal.Discount)}" : FormatVnd(0), false),
+            ("Giá xe sau chiết khấu", FormatVnd(deal.FinalPrice), true),
+            (deal.IsPriceVatInclusive ? "  • Thuế GTGT đã gồm trong giá (10%/1.10)" : "Thuế GTGT (VAT +10%)", FormatVnd(deal.VatAmount), false),
+            ("Lệ phí trước bạ & Biển số", FormatVnd(deal.RegistrationFee + deal.PlateFee), false),
+            ("Bảo hiểm & Phụ kiện", FormatVnd(deal.InsuranceAmount + deal.AccessoriesAmount), false),
+            ("TỔNG GIÁ TRỊ THANH TOÁN (LĂN BÁNH)", FormatVnd(deal.TotalPayable), true),
+            ($"Hình thức: {payMethodText}" + (deal.PaymentMethod == PayMethod.Installment && !string.IsNullOrWhiteSpace(deal.BankName) ? $" ({deal.BankName})" : ""),
+                deal.PaymentMethod == PayMethod.Installment ? $"Vay: {FormatVnd(deal.LoanAmount)}" : "Thanh toán trực tiếp", false),
+            ("Số tiền đặt cọc giữ xe", FormatVnd(deal.DepositAmount), false),
+            ("CÒN LẠI PHẢI THANH TOÁN", FormatVnd(deal.Remaining), true)
+        ]);
 
-                    col.Item().Text("1. THÔNG TIN KHÁCH HÀNG & XE ĐẶT MUA").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.8f);
-                            cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.8f);
-                        });
+        pdf.AddInfoBox([
+            "Điều khoản xác nhận đặt cọc:",
+            "• Bên Mua xác nhận đặt mua xe đúng thông số, màu sắc, giá bán và các khoản phí liệt kê tại mục 1 & 2.",
+            "• Tiền đặt cọc được khấu trừ trực tiếp vào tổng giá trị thanh toán khi ký Hợp đồng và bàn giao xe."
+        ]);
 
-                        AddSpecRow(t, "Khách hàng", customerName, "Số điện thoại", customerPhone);
-                        AddSpecRow(t, "CCCD / CMND", customerIdNo, "Địa chỉ", customerAddress);
-                        AddSpecRow(t, "Mẫu xe", deal.Model?.Name ?? "—", "Phiên bản", deal.Model?.Variant ?? "Tiêu chuẩn");
-                        AddSpecRow(t, "Mã xe / Màu", $"{deal.Model?.Code ?? "—"} · {deal.Color ?? deal.Model?.Color ?? "—"}", "Tư vấn bán hàng", deal.SalesPerson ?? deal.Lead?.SalesPerson ?? "—");
-                        AddSpecRow(t, "Số VIN", deal.Vin ?? "Chờ gán xe", "Số khung / máy", $"{deal.ChassisNo ?? "—"} / {deal.EngineNo ?? "—"}");
-                        AddSpecRow(t, "Ngày hẹn giao", deal.ExpectedDelivery?.ToString("dd/MM/yyyy") ?? "Theo thỏa thuận", "Biển số", deal.LicensePlate ?? "Chưa đăng ký");
-                    });
+        pdf.AddSignatureRow([
+            ("KHÁCH HÀNG ĐẶT CỌC", "(Ký và ghi rõ họ tên)", customerName),
+            ("TƯ VẤN BÁN HÀNG", "(Ký và ghi rõ họ tên)", deal.SalesPerson ?? deal.Lead?.SalesPerson ?? "...................."),
+            ("QUẢN LÝ SHOWROOM", "(Ký duyệt & đóng dấu)", "....................")
+        ]);
 
-                    col.Item().PaddingTop(4).Text("2. CHI TIẾT GIÁ TRỊ HỢP ĐỒNG & THANH TOÁN (ĐVT: VNĐ)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(3f);
-                            cols.RelativeColumn(1.5f);
-                        });
-
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Hạng mục tài chính");
-                            HeaderCell(h.Cell(), "Số tiền (VNĐ)", right: true);
-                        });
-
-                        AddDealMoneyRow(t, deal.IsPriceVatInclusive ? "Giá xe theo báo giá (đã gồm VAT 10%)" : "Giá xe chưa VAT", FormatVnd(deal.Price));
-                        AddDealMoneyRow(t, "Chiết khấu / Khuyến mãi", deal.Discount > 0 ? $"- {FormatVnd(deal.Discount)}" : FormatVnd(0));
-                        AddDealMoneyRow(t, "Giá xe sau chiết khấu", FormatVnd(deal.FinalPrice), bold: true);
-                        AddDealMoneyRow(t, deal.IsPriceVatInclusive ? "  • Thuế GTGT đã bao gồm trong giá xe (10%/1.10)" : "Thuế GTGT (VAT +10%)", FormatVnd(deal.VatAmount));
-                        AddDealMoneyRow(t, "Lệ phí trước bạ", FormatVnd(deal.RegistrationFee));
-                        AddDealMoneyRow(t, "Phí cấp biển số", FormatVnd(deal.PlateFee));
-                        AddDealMoneyRow(t, "Bảo hiểm & phí lưu hành", FormatVnd(deal.InsuranceAmount));
-                        AddDealMoneyRow(t, "Phụ kiện & dịch vụ kèm theo", FormatVnd(deal.AccessoriesAmount));
-
-                        TotalCell(t.Cell(), "TỔNG GIÁ TRỊ THANH TOÁN (LĂN BÁNH)");
-                        TotalCell(t.Cell(), FormatVnd(deal.TotalPayable), right: true);
-
-                        AddDealMoneyRow(t, $"Hình thức thanh toán: {payMethodText}" +
-                            (deal.PaymentMethod == PayMethod.Installment && !string.IsNullOrWhiteSpace(deal.BankName) ? $" ({deal.BankName})" : ""),
-                            deal.PaymentMethod == PayMethod.Installment ? $"Vay: {FormatVnd(deal.LoanAmount)}" : "Thanh toán trực tiếp");
-                        AddDealMoneyRow(t, "Số tiền đặt cọc giữ xe", FormatVnd(deal.DepositAmount), bold: true);
-                        AddDealMoneyRow(t, "Số tiền còn lại phải thanh toán", FormatVnd(deal.Remaining), bold: true, highlight: true);
-                    });
-
-                    col.Item().Background(TealLightHex).Border(0.75f).BorderColor(TealHex).Padding(10).Column(note =>
-                    {
-                        note.Spacing(3);
-                        note.Item().Text("Điều khoản xác nhận đặt cọc:").Bold().FontColor(TealHex);
-                        note.Item().Text("• Bên Mua xác nhận đặt mua xe đúng thông số, màu sắc, giá bán và các khoản phí liệt kê tại mục 1 & 2.");
-                        note.Item().Text("• Tiền đặt cọc được khấu trừ trực tiếp vào tổng giá trị thanh toán khi ký Hợp đồng mua bán chính thức và nhận xe.");
-                        note.Item().Text("• Mọi thay đổi về phụ kiện hoặc phương thức thanh toán cần được hai bên xác nhận bằng văn bản.");
-                    });
-
-                    col.Item().PaddingTop(14).Row(r =>
-                    {
-                        r.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("KHÁCH HÀNG ĐẶT CỌC").Bold();
-                            s.Item().AlignCenter().Text("(Ký và ghi rõ họ tên)").FontSize(8.5f).FontColor(MutedHex);
-                            s.Item().Height(50);
-                            s.Item().AlignCenter().Text(customerName).FontSize(8.5f);
-                        });
-                        r.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("TƯ VẤN BÁN HÀNG").Bold();
-                            s.Item().AlignCenter().Text("(Ký và ghi rõ họ tên)").FontSize(8.5f).FontColor(MutedHex);
-                            s.Item().Height(50);
-                            s.Item().AlignCenter().Text(deal.SalesPerson ?? deal.Lead?.SalesPerson ?? "........................").FontSize(8.5f);
-                        });
-                        r.RelativeItem().AlignCenter().Column(s =>
-                        {
-                            s.Item().AlignCenter().Text("QUẢN LÝ SHOWROOM").Bold();
-                            s.Item().AlignCenter().Text("(Ký duyệt & đóng dấu)").FontSize(8.5f).FontColor(MutedHex);
-                            s.Item().Height(50);
-                            s.Item().AlignCenter().Text("........................").FontSize(8.5f).FontColor(MutedHex);
-                        });
-                    });
-                });
-
-                page.Footer().Element(ComposeFooter);
-            });
-        }).GeneratePdf();
-
-        var safeCode = SanitizeFilePart(deal.Code);
-        return (bytes, $"phieu-chot-deal-{safeCode}.pdf");
+        return (pdf.Build(), $"phieu-chot-deal-{SanitizeFilePart(deal.Code)}.pdf");
     }
 
     public async Task<byte[]> BuildShowroomSummaryPdfAsync(CancellationToken ct = default)
@@ -307,109 +249,52 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         var leadsCount = await db.Leads.AsNoTracking().CountAsync(ct);
         var testDrivesCount = await db.TestDrives.AsNoTracking().CountAsync(ct);
         var deals = await db.Deals.AsNoTracking().Include(d => d.Model).Include(d => d.Lead).OrderByDescending(d => d.CreatedAt).ToListAsync(ct);
+        var stockCount = await db.VehicleUnits.AsNoTracking().CountAsync(u => u.Status == "InStock", ct);
         var totalDealValue = deals.Where(d => d.Status != DealStatus.Cancelled).Sum(d => d.TotalPayable);
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(28);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9.5f).FontColor("#1E293B"));
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · BÁO CÁO ĐIỀU HÀNH",
+            "BÁO CÁO TỔNG HỢP HOẠT ĐỘNG SHOWROOM Ô TÔ",
+            $"Mẫu xe: {models.Count} · Khách hàng: {leadsCount} · Lịch lái thử: {testDrivesCount} · Xe sẵn kho VIN: {stockCount}",
+            [$"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}", $"Tổng Deal: {deals.Count}"],
+            "MiniShowroom Enterprise — Tổng hợp dữ liệu kinh doanh & tồn kho");
 
-                page.Header().Element(c => ComposeDocumentHeader(
-                    c,
-                    "MINISHOWROOM — BÁO CÁO TỔNG HỢP SHOWROOM Ô TÔ",
-                    $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}  |  Mẫu xe: {models.Count}  |  Khách hàng: {leadsCount}  |  Lịch lái thử: {testDrivesCount}"));
+        pdf.AddKpiRow([
+            ("MẪU XE ĐANG BÁN", models.Count.ToString()),
+            ("KHÁCH HÀNG (LEAD)", leadsCount.ToString()),
+            ("XE SẴN KHO (VIN)", stockCount.ToString()),
+            ("GIÁ TRỊ DEAL HIỆU LỰC", FormatVnd(totalDealValue))
+        ]);
 
-                page.Content().PaddingTop(12).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading($"1. DANH MỤC MẪU XE KINH DOANH ({models.Count} mẫu)");
+        pdf.AddTable(
+            ["Mã xe", "Tên mẫu xe & Phiên bản", "Nhiên liệu", "Giá niêm yết (VNĐ)"],
+            [1.0f, 2.4f, 1.1f, 1.5f],
+            models.Select(m => (IReadOnlyList<string>)[m.Code, $"{m.Name} {m.Variant}".Trim(), m.FuelType ?? "—", FormatVnd(m.ListPrice)]).ToList(),
+            rightAlign: [false, false, false, true]);
 
-                    col.Item().Text($"1. DANH MỤC MẪU XE ĐANG KINH DOANH ({models.Count} mẫu)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.0f);
-                            cols.RelativeColumn(2.2f);
-                            cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.4f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Mã xe");
-                            HeaderCell(h.Cell(), "Tên mẫu xe");
-                            HeaderCell(h.Cell(), "Nhiên liệu");
-                            HeaderCell(h.Cell(), "Giá niêm yết", right: true);
-                        });
+        pdf.AddSectionHeading($"2. DANH SÁCH THƯƠNG VỤ SHOWROOM ({deals.Count} hồ sơ)");
+        pdf.AddTable(
+            ["Mã Deal", "Khách hàng", "Mẫu xe", "Trạng thái", "Tổng lăn bánh"],
+            [1.1f, 1.6f, 1.4f, 1.1f, 1.3f],
+            deals.Select(d => (IReadOnlyList<string>)[
+                d.Code,
+                !string.IsNullOrWhiteSpace(d.BuyerName) ? d.BuyerName : d.Lead?.Name ?? "—",
+                d.Model?.Name ?? "—",
+                Ui.Deal(d.Status).text,
+                FormatVnd(d.TotalPayable)
+            ]).ToList(),
+            rightAlign: [false, false, false, false, true]);
 
-                        if (models.Count == 0)
-                        {
-                            t.Cell().ColumnSpan(4).Border(0.5f).BorderColor(BorderHex).Padding(6).Text("Chưa có dữ liệu mẫu xe.").FontColor(MutedHex);
-                        }
-                        else
-                        {
-                            foreach (var m in models)
-                            {
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(m.Code).Bold();
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text($"{m.Name} {m.Variant}".Trim());
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(m.FuelType ?? "—");
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(m.ListPrice));
-                            }
-                        }
-                    });
-
-                    col.Item().PaddingTop(4).Text($"2. TOÀN BỘ THƯƠNG VỤ ({deals.Count} hồ sơ · Tổng giá trị hiệu lực: {FormatVnd(totalDealValue)})").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.1f);
-                            cols.RelativeColumn(1.6f);
-                            cols.RelativeColumn(1.4f);
-                            cols.RelativeColumn(1.1f);
-                            cols.RelativeColumn(1.3f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Mã Deal");
-                            HeaderCell(h.Cell(), "Khách hàng");
-                            HeaderCell(h.Cell(), "Mẫu xe");
-                            HeaderCell(h.Cell(), "Trạng thái");
-                            HeaderCell(h.Cell(), "Giá chốt", right: true);
-                        });
-
-                        if (deals.Count == 0)
-                        {
-                            t.Cell().ColumnSpan(5).Border(0.5f).BorderColor(BorderHex).Padding(6).Text("Chưa có thương vụ nào.").FontColor(MutedHex);
-                        }
-                        else
-                        {
-                            foreach (var d in deals)
-                            {
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(d.Code).Bold();
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(!string.IsNullOrWhiteSpace(d.BuyerName) ? d.BuyerName : d.Lead?.Name ?? "—");
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(d.Model?.Name ?? "—");
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(Ui.Deal(d.Status).text);
-                                t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(d.TotalPayable));
-                            }
-                        }
-                    });
-                });
-
-                page.Footer().Element(ComposeFooter);
-            });
-        }).GeneratePdf();
+        return pdf.Build();
     }
 
-    // ───────────────────────── Conversion Funnel BI Exports ─────────────────────────
+    // ───────────────────────── Conversion Funnel & Enterprise BI ─────────────────────────
     public async Task<byte[]> BuildConversionFunnelWorkbookAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default)
     {
         var report = await showroomSvc.GetConversionFunnelReportAsync(from, to, salesPerson);
         using var wb = new XLWorkbook();
 
-        // Sheet 1: Tổng quan & Phễu 7 bước
         var ws1 = wb.Worksheets.Add("TongQuan_Funnel");
         WriteHeaderRow(ws1, ["Giai đoạn phễu", "Đang ở bước này", "Lũy kế đạt bước", "Tỷ lệ bước trước (%)", "Tỷ lệ từ đầu phễu (%)"]);
         for (var i = 0; i < report.Stages.Count; i++)
@@ -431,7 +316,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         ws1.Cell(kpiRow + 5, 1).Value = "Biên lợi nhuận gộp ước tính (VNĐ)"; SetMoneyCell(ws1.Cell(kpiRow + 5, 2), report.EstimatedGrossMargin);
         SetColumnWidths(ws1, 32, 18, 18, 22, 24);
 
-        // Sheet 2: ROI Nguồn Lead
         var ws2 = wb.Worksheets.Add("NguonLead_ROI");
         WriteHeaderRow(ws2, ["Nguồn Lead", "Số Lead", "Lái thử", "Thương vụ", "Đã giao xe", "Tỷ lệ chốt (%)", "Doanh thu (VNĐ)", "Chiết khấu (VNĐ)", "Giá trị TB Deal"]);
         for (var i = 0; i < report.SourceRoi.Count; i++)
@@ -450,7 +334,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         }
         SetColumnWidths(ws2, 20, 12, 12, 14, 14, 16, 20, 18, 20);
 
-        // Sheet 3: Doanh thu & Rò rỉ Chiết khấu theo Mẫu xe
         var ws3 = wb.Worksheets.Add("DoanhThu_ChietKhau");
         WriteHeaderRow(ws3, ["Mã xe", "Mẫu xe", "Báo giá", "Đã cọc", "Đã giao", "Giá niêm yết", "Chiết khấu", "Tỷ lệ CK (%)", "Doanh thu thuần", "Lãi gộp ước tính"]);
         for (var i = 0; i < report.ModelMetrics.Count; i++)
@@ -470,7 +353,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         }
         SetColumnWidths(ws3, 14, 24, 10, 10, 10, 18, 16, 14, 18, 18);
 
-        // Sheet 4: Tiến độ Giao xe & PDI
         var ws4 = wb.Worksheets.Add("TienDo_GiaoXe");
         WriteHeaderRow(ws4, ["Mã Deal", "Khách hàng", "Mẫu xe", "VIN", "Trạng thái", "Giai đoạn phễu", "PDI", "Sẵn sàng giao", "Số ngày chờ", "Điều kiện còn thiếu"]);
         for (var i = 0; i < report.DeliveryPipeline.Count; i++)
@@ -498,128 +380,150 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
     public async Task<byte[]> BuildConversionFunnelPdfAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default)
     {
         var report = await showroomSvc.GetConversionFunnelReportAsync(from, to, salesPerson);
-        return Document.Create(container =>
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · PHÂN TÍCH PHỄU & BIÊN LỢI NHUẬN",
+            "BÁO CÁO BI PHỄU CHUYỂN ĐỔI & HIỆU SUẤT",
+            $"Tổng Lead: {report.TotalLeads} · Giao xe: {report.DeliveredCount} · Win Rate: {report.WinRatePct}%",
+            [$"Ngày xuất: {report.GeneratedAt:dd/MM/yyyy HH:mm}", $"Chu kỳ TB: {report.AvgCycleDays} ngày"],
+            "MiniShowroom Enterprise — Báo cáo BI Phễu Chuyển đổi");
+
+        pdf.AddKpiRow([
+            ("WIN RATE / CHỐT", $"{report.WinRatePct}% ({report.DeliveredCount} xe)"),
+            ("DOANH THU SAU CK", FormatVnd(report.TotalGrossRevenue)),
+            ("RÒ RỈ CHIẾT KHẤU", $"{report.DiscountLeakagePct}%"),
+            ("LÃI GỘP ƯỚC TÍNH", $"{FormatVnd(report.EstimatedGrossMargin)} ({report.MarginPct}%)")
+        ]);
+
+        pdf.AddSectionHeading("1. PHỄU CHUYỂN ĐỔI 7 GIAI ĐOẠN");
+        pdf.AddTable(
+            ["Giai đoạn", "Hiện tại", "Lũy kế", "CR bước trước", "CR từ đầu"],
+            [2.2f, 1.0f, 1.0f, 1.2f, 1.2f],
+            report.Stages.Select(s => (IReadOnlyList<string>)[s.StageName, s.ExactCount.ToString(), s.ReachedCount.ToString(), $"{s.ConversionFromPrevPct}%", $"{s.ConversionFromTopPct}%"]).ToList(),
+            rightAlign: [false, true, true, true, true]);
+
+        pdf.AddSectionHeading("2. HIỆU QUẢ NGUỒN LEAD (ROI)");
+        pdf.AddTable(
+            ["Nguồn", "Lead", "Lái thử", "Giao xe", "Tỷ lệ chốt", "Doanh thu (VNĐ)"],
+            [1.6f, 0.8f, 0.8f, 0.8f, 1.0f, 1.6f],
+            report.SourceRoi.Select(r => (IReadOnlyList<string>)[r.SourceName, r.LeadsCount.ToString(), r.TestDrivesCount.ToString(), r.DeliveredCount.ToString(), $"{r.ConversionRatePct}%", FormatVnd(r.TotalRevenue)]).ToList(),
+            rightAlign: [false, true, true, true, true, true]);
+
+        pdf.AddSectionHeading("3. DOANH THU, CHIẾT KHẤU & LÃI GỘP THEO MẪU XE");
+        pdf.AddTable(
+            ["Mẫu xe", "BG/Cọc/Giao", "Chiết khấu", "% CK", "Doanh thu thuần", "Lãi gộp"],
+            [1.9f, 1.0f, 1.3f, 0.8f, 1.4f, 1.4f],
+            report.ModelMetrics.Select(m => (IReadOnlyList<string>)[m.ModelName, $"{m.UnitsQuoted}/{m.UnitsDeposited}/{m.UnitsDelivered}", FormatVnd(m.TotalDiscount), $"{m.DiscountLeakagePct}%", FormatVnd(m.NetRevenue), FormatVnd(m.EstimatedMargin)]).ToList(),
+            rightAlign: [false, true, true, true, true, true]);
+
+        return pdf.Build();
+    }
+
+    public async Task<byte[]> BuildEnterpriseBiWorkbookAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default)
+    {
+        var bi = await entSvc.GetEnterpriseBiReportAsync(from, to, salesPerson);
+        using var wb = new XLWorkbook();
+
+        var ws1 = wb.Worksheets.Add("1_TongQuan_Funnel");
+        WriteHeaderRow(ws1, ["Giai đoạn phễu", "Đang ở bước", "Lũy kế", "CR bước trước (%)", "CR từ đầu (%)"]);
+        for (int i = 0; i < bi.BaseFunnel.Stages.Count; i++)
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9f).FontColor("#1E293B"));
+            var s = bi.BaseFunnel.Stages[i];
+            ws1.Cell(i + 2, 1).Value = s.StageName; ws1.Cell(i + 2, 2).Value = s.ExactCount;
+            ws1.Cell(i + 2, 3).Value = s.ReachedCount; ws1.Cell(i + 2, 4).Value = s.ConversionFromPrevPct; ws1.Cell(i + 2, 5).Value = s.ConversionFromTopPct;
+        }
+        SetColumnWidths(ws1, 30, 14, 14, 18, 18);
 
-                page.Header().Element(c => ComposeDocumentHeader(
-                    c,
-                    "MINISHOWROOM — BÁO CÁO BI PHỄU CHUYỂN ĐỔI & HIỆU SUẤT",
-                    $"Ngày xuất: {report.GeneratedAt:dd/MM/yyyy HH:mm}  |  Tổng Lead: {report.TotalLeads}  |  Win Rate: {report.WinRatePct}%  |  Chu kỳ TB: {report.AvgCycleDays} ngày"));
+        var ws2 = wb.Worksheets.Add("2_Leaderboard_TVBH");
+        WriteHeaderRow(ws2, ["Mã NV", "Họ tên TVBH", "Chi nhánh", "Chỉ tiêu", "Lead", "Lái thử", "Đã giao", "% Hoàn thành", "Doanh thu", "% CK TB"]);
+        for (int i = 0; i < bi.ConsultantLeaderboard.Count; i++)
+        {
+            var r = i + 2;
+            var c = bi.ConsultantLeaderboard[i];
+            ws2.Cell(r, 1).Value = c.StaffCode; ws2.Cell(r, 2).Value = c.FullName; ws2.Cell(r, 3).Value = c.BranchCode;
+            ws2.Cell(r, 4).Value = c.TargetUnits; ws2.Cell(r, 5).Value = c.ActiveLeads; ws2.Cell(r, 6).Value = c.TestDrivesDone;
+            ws2.Cell(r, 7).Value = c.DeliveredUnits; ws2.Cell(r, 8).Value = c.AttainmentPct; SetMoneyCell(ws2.Cell(r, 9), c.Revenue); ws2.Cell(r, 10).Value = c.AvgDiscountPct;
+        }
+        SetColumnWidths(ws2, 12, 22, 14, 10, 10, 10, 10, 14, 18, 12);
 
-                page.Content().PaddingTop(10).Column(col =>
-                {
-                    col.Spacing(10);
+        var ws3 = wb.Worksheets.Add("3_TuoiKho_VIN_Aging");
+        WriteHeaderRow(ws3, ["Số VIN", "Mã xe", "Mẫu xe", "Chi nhánh", "Màu sắc", "Trạng thái", "Tuổi tồn (ngày)", "Nhóm tuổi", "Giá vốn"]);
+        for (int i = 0; i < bi.StockAgingRows.Count; i++)
+        {
+            var r = i + 2;
+            var u = bi.StockAgingRows[i];
+            ws3.Cell(r, 1).Value = u.Vin; ws3.Cell(r, 2).Value = u.ModelCode; ws3.Cell(r, 3).Value = u.ModelName;
+            ws3.Cell(r, 4).Value = u.BranchCode; ws3.Cell(r, 5).Value = u.ExteriorColor; ws3.Cell(r, 6).Value = u.Status;
+            ws3.Cell(r, 7).Value = u.AgeDays; ws3.Cell(r, 8).Value = u.Bucket; SetMoneyCell(ws3.Cell(r, 9), u.CostPrice);
+        }
+        SetColumnWidths(ws3, 20, 12, 22, 12, 14, 14, 16, 14, 18);
 
-                    // 1. KPI Tổng quan
-                    col.Item().Text("1. CHỈ SỐ HIỆU SUẤT KINH DOANH (KPI)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.5f); cols.RelativeColumn(1.5f);
-                            cols.RelativeColumn(1.5f); cols.RelativeColumn(1.5f);
-                        });
-                        AddSpecRow(t, "Tổng Lead / Đang theo", $"{report.TotalLeads} / {report.ActiveLeads}", "Giao xe / Mất & Hủy", $"{report.DeliveredCount} / {report.LostCount + report.CancelledCount}");
-                        AddSpecRow(t, "Tỷ lệ chốt (Win Rate)", $"{report.WinRatePct}%", "Chu kỳ chốt TB", $"{report.AvgCycleDays} ngày");
-                        AddSpecRow(t, "Doanh thu (sau CK)", FormatVnd(report.TotalGrossRevenue), "Tổng chiết khấu", $"{FormatVnd(report.TotalDiscount)} ({report.DiscountLeakagePct}%)");
-                        AddSpecRow(t, "Lãi gộp ước tính", FormatVnd(report.EstimatedGrossMargin), "Biên lãi gộp (%)", $"{report.MarginPct}%", highlightRight: true);
-                    });
+        var ws4 = wb.Worksheets.Add("4_SoCaiThue_LPTB");
+        WriteHeaderRow(ws4, ["Mã Deal", "Khách hàng", "Mẫu xe", "Tỉnh ĐK", "Doanh thu chưa VAT", "VAT 10%", "LPTB", "Phí biển số", "Số HĐĐT TT78"]);
+        for (int i = 0; i < bi.TaxLedger.Count; i++)
+        {
+            var r = i + 2;
+            var t = bi.TaxLedger[i];
+            ws4.Cell(r, 1).Value = t.DealCode; ws4.Cell(r, 2).Value = t.CustomerName; ws4.Cell(r, 3).Value = t.ModelName;
+            ws4.Cell(r, 4).Value = t.ProvinceCode; SetMoneyCell(ws4.Cell(r, 5), t.TaxableBase); SetMoneyCell(ws4.Cell(r, 6), t.VatAmount);
+            SetMoneyCell(ws4.Cell(r, 7), t.RegistrationFee); SetMoneyCell(ws4.Cell(r, 8), t.PlateFee); ws4.Cell(r, 9).Value = t.EinvoiceNo ?? "";
+        }
+        SetColumnWidths(ws4, 14, 22, 22, 10, 18, 16, 16, 16, 18);
 
-                    // 2. Phễu 7 tầng
-                    col.Item().Text("2. PHỄU CHUYỂN ĐỔI 7 GIAI ĐOẠN").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(2.2f); cols.RelativeColumn(1f);
-                            cols.RelativeColumn(1f); cols.RelativeColumn(1.2f); cols.RelativeColumn(1.2f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Giai đoạn");
-                            HeaderCell(h.Cell(), "Hiện tại", right: true);
-                            HeaderCell(h.Cell(), "Lũy kế", right: true);
-                            HeaderCell(h.Cell(), "CR bước trước", right: true);
-                            HeaderCell(h.Cell(), "CR từ đầu", right: true);
-                        });
-                        foreach (var s in report.Stages)
-                        {
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(s.StageName).Bold();
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(s.ExactCount.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(s.ReachedCount.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text($"{s.ConversionFromPrevPct}%");
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text($"{s.ConversionFromTopPct}%");
-                        }
-                    });
+        var ws5 = wb.Worksheets.Add("5_Pareto_MatKhach_Huy");
+        WriteHeaderRow(ws5, ["Phân loại", "Lý do chi tiết", "Số lượng", "Tỷ trọng (%)"]);
+        for (int i = 0; i < bi.LostAndCancelPareto.Count; i++)
+        {
+            var r = i + 2;
+            var p = bi.LostAndCancelPareto[i];
+            ws5.Cell(r, 1).Value = p.Category; ws5.Cell(r, 2).Value = p.Reason; ws5.Cell(r, 3).Value = p.Count; ws5.Cell(r, 4).Value = p.SharePct;
+        }
+        SetColumnWidths(ws5, 16, 48, 12, 14);
 
-                    // 3. Hiệu quả Nguồn Lead (ROI)
-                    col.Item().Text("3. HIỆU QUẢ NGUỒN LEAD (ROI)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.6f); cols.RelativeColumn(0.8f); cols.RelativeColumn(0.8f);
-                            cols.RelativeColumn(0.8f); cols.RelativeColumn(1.0f); cols.RelativeColumn(1.5f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Nguồn");
-                            HeaderCell(h.Cell(), "Lead", right: true);
-                            HeaderCell(h.Cell(), "Lái thử", right: true);
-                            HeaderCell(h.Cell(), "Giao xe", right: true);
-                            HeaderCell(h.Cell(), "Tỷ lệ chốt", right: true);
-                            HeaderCell(h.Cell(), "Doanh thu", right: true);
-                        });
-                        foreach (var r in report.SourceRoi)
-                        {
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(r.SourceName).Bold();
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(r.LeadsCount.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(r.TestDrivesCount.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(r.DeliveredCount.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text($"{r.ConversionRatePct}%");
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(r.TotalRevenue));
-                        }
-                    });
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
 
-                    // 4. Doanh thu & Chiết khấu theo Mẫu xe
-                    col.Item().Text("4. DOANH THU, CHIẾT KHẤU & LÃI GỘP THEO MẪU XE").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(1.8f); cols.RelativeColumn(0.9f);
-                            cols.RelativeColumn(1.3f); cols.RelativeColumn(1.0f);
-                            cols.RelativeColumn(1.4f); cols.RelativeColumn(1.4f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Mẫu xe");
-                            HeaderCell(h.Cell(), "HĐ (BG/Cọc/Giao)", right: true);
-                            HeaderCell(h.Cell(), "Chiết khấu", right: true);
-                            HeaderCell(h.Cell(), "% CK", right: true);
-                            HeaderCell(h.Cell(), "Doanh thu thuần", right: true);
-                            HeaderCell(h.Cell(), "Lãi gộp", right: true);
-                        });
-                        foreach (var m in report.ModelMetrics)
-                        {
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).Text(m.ModelName).Bold();
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text($"{m.UnitsQuoted}/{m.UnitsDeposited}/{m.UnitsDelivered}");
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(m.TotalDiscount));
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text($"{m.DiscountLeakagePct}%");
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(m.NetRevenue));
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(5).AlignRight().Text(FormatVnd(m.EstimatedMargin));
-                        }
-                    });
-                });
+    public async Task<byte[]> BuildEnterpriseBiPdfAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default)
+    {
+        var bi = await entSvc.GetEnterpriseBiReportAsync(from, to, salesPerson);
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE BI · 10 GÓC NHÌN QUẢN TRỊ",
+            "BÁO CÁO QUẢN TRỊ TOÀN DIỆN SHOWROOM Ô TÔ",
+            $"Win Rate: {bi.BaseFunnel.WinRatePct}% · Tuổi kho BQ: {bi.AvgInventoryDays} ngày · Công nợ AR: {FormatVnd(bi.TotalReceivable)}",
+            [$"Ngày xuất: {bi.GeneratedAt:dd/MM/yyyy HH:mm}", $"Outbox OK/Fail: {bi.OutboxSentCount}/{bi.OutboxFailedCount}"],
+            "MiniShowroom Enterprise BI — 10 góc nhìn tài chính, kho VIN, TVBH & vận hành",
+            landscape: true);
 
-                page.Footer().Element(ComposeFooter);
-            });
-        }).GeneratePdf();
+        pdf.AddKpiRow([
+            ("DOANH THU SAU CK", FormatVnd(bi.BaseFunnel.TotalGrossRevenue)),
+            ("GIÁ TRỊ KHO VIN", FormatVnd(bi.TotalInventoryValue)),
+            ("ĐÃ GIẢI NGÂN NH", FormatVnd(bi.TotalDisbursedLoans)),
+            ("TỔNG THUẾ GTGT + LPTB", FormatVnd(bi.TotalVatLedger + bi.TotalLptbLedger))
+        ]);
+
+        pdf.AddSectionHeading("1. BẢNG XẾP HẠNG TƯ VẤN BÁN HÀNG (LEADERBOARD)");
+        pdf.AddTable(
+            ["Mã NV", "Họ tên TVBH", "Chi nhánh", "Chỉ tiêu", "Lái thử", "Đã giao", "% Đạt", "Doanh thu (VNĐ)"],
+            [0.9f, 1.8f, 1.0f, 0.8f, 0.8f, 0.8f, 0.8f, 1.6f],
+            bi.ConsultantLeaderboard.Select(c => (IReadOnlyList<string>)[c.StaffCode, c.FullName, c.BranchCode, c.TargetUnits.ToString(), c.TestDrivesDone.ToString(), c.DeliveredUnits.ToString(), $"{c.AttainmentPct}%", FormatVnd(c.Revenue)]).ToList(),
+            rightAlign: [false, false, false, true, true, true, true, true]);
+
+        pdf.AddSectionHeading("2. TUỔI TỒN KHO XE THỰC TẾ (VIN AGING BUCKETS)");
+        pdf.AddTable(
+            ["Nhóm tuổi tồn kho", "Số lượng xe", "Giá trị tồn kho (VNĐ)", "Tỷ trọng (%)"],
+            [2.0f, 1.2f, 2.0f, 1.2f],
+            bi.AgingBuckets.Select(b => (IReadOnlyList<string>)[b.Bucket, b.UnitsCount.ToString(), FormatVnd(b.InventoryValue), $"{b.SharePct}%"]).ToList(),
+            rightAlign: [false, true, true, true]);
+
+        pdf.AddSectionHeading("3. HIỆU SUẤT ĐỘI XE LÁI THỬ (DEMO FLEET UTILIZATION & CSAT)");
+        pdf.AddTable(
+            ["Mã xe Demo", "Biển số", "Mẫu xe", "Chi nhánh", "ODO (km)", "Lượt đặt", "Hoàn thành", "CSAT TB"],
+            [1.1f, 1.1f, 1.8f, 1.0f, 0.9f, 0.8f, 0.9f, 0.8f],
+            bi.TestDriveUtilization.Select(d => (IReadOnlyList<string>)[d.VehicleCode, d.PlateNo, d.ModelName, d.BranchCode, d.CurrentOdo.ToString("N0"), d.BookingsCount.ToString(), d.DoneCount.ToString(), $"{d.AvgCsat}/5"]).ToList(),
+            rightAlign: [false, false, false, false, true, true, true, true]);
+
+        return pdf.Build();
     }
 
     // ───────────────────────── Calculator Quote Exports ─────────────────────────
@@ -697,88 +601,187 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
         var sim = TaxAndLoanService.SimulateLoan(req, model);
         var modelTitle = model != null ? $"{model.Name} ({model.Variant})" : "Xe tùy chọn";
 
-        return Document.Create(container =>
-        {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9f).FontColor("#1E293B"));
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · CÔNG CỤ DỰ TOÁN LĂN BÁNH",
+            "BẢNG TÍNH LĂN BÁNH & TRẢ GÓP NGÂN HÀNG",
+            $"{modelTitle} · Tỉnh ĐK: {sim.Rolling.ProvinceName}",
+            [$"Ngân hàng: {sim.BankName}", $"Lãi suất: {sim.AnnualInterestRate}%/năm · {sim.TermMonths} tháng"],
+            "MiniShowroom Enterprise — Bảng tính trả góp & phí lăn bánh VN 2026");
 
-                page.Header().Element(c => ComposeDocumentHeader(
-                    c,
-                    "MINISHOWROOM — BẢNG TÍNH LĂN BÁNH & TRẢ GÓP NGÂN HÀNG",
-                    $"{modelTitle}  |  Tỉnh ĐK: {sim.Rolling.ProvinceName}  |  Ngân hàng: {sim.BankName} ({sim.AnnualInterestRate}%/năm · {sim.TermMonths} tháng)"));
+        pdf.AddSectionHeading("1. CHI TIẾT CHI PHÍ LĂN BÁNH & VỐN ĐỐI ỨNG");
+        pdf.AddKeyValueTable([
+            ("Giá xe niêm yết (đã gồm VAT 10%)", FormatVnd(sim.Rolling.ListPrice), false),
+            ("Chiết khấu", $"- {FormatVnd(sim.Rolling.Discount)}", false),
+            ("Giá bán sau CK (VAT tách 10%/1.10)", $"{FormatVnd(sim.Rolling.FinalPrice)} (VAT: {FormatVnd(sim.Rolling.ExtractedVat)})", false),
+            ($"Lệ phí trước bạ ({sim.Rolling.RegistrationRate * 100:0.#}%)", FormatVnd(sim.Rolling.RegistrationFee), false),
+            ($"Phí cấp biển số ({sim.Rolling.FeeZone})", FormatVnd(sim.Rolling.PlateFee), false),
+            ("Đăng kiểm + Đường bộ + TNDS", FormatVnd(sim.Rolling.InspectionFee + sim.Rolling.RoadFee + sim.Rolling.TndsFee), false),
+            ("Bảo hiểm vật chất + Phụ kiện", FormatVnd(sim.Rolling.PhysicalInsuranceFee + sim.Rolling.AccessoriesAmount), false),
+            ("TỔNG CHI PHÍ LĂN BÁNH", FormatVnd(sim.Rolling.TotalRollingPayable), true),
+            ($"Trả trước tiền xe ({sim.DownPaymentPercent}%)", FormatVnd(sim.DownPaymentAmount), false),
+            ("Số tiền vay ngân hàng", FormatVnd(sim.LoanAmount), false),
+            ("Tổng tiền chuẩn bị ban đầu (Trả trước + Phí ĐK)", FormatVnd(sim.InitialCashRequired), true),
+            ("Trả tháng đầu (Giảm dần / Trả đều)", $"{FormatVnd(sim.FirstMonthReducingPayment)} / {FormatVnd(sim.MonthlyAnnuityPayment)}", false)
+        ]);
 
-                page.Content().PaddingTop(10).Column(col =>
-                {
-                    col.Spacing(10);
+        pdf.AddSectionHeading($"2. LỊCH TRẢ NỢ DƯ NỢ GIẢM DẦN ({sim.TermMonths} KỲ)");
+        pdf.AddTable(
+            ["Kỳ", "Dư nợ đầu", "Gốc", "Lãi", "Tổng trả", "Dư nợ cuối"],
+            [0.5f, 1.4f, 1.2f, 1.2f, 1.3f, 1.4f],
+            sim.ReducingSchedule.Select(row => (IReadOnlyList<string>)[
+                row.Month.ToString(), FormatVnd(row.OpeningBalance), FormatVnd(row.PrincipalPayment),
+                FormatVnd(row.InterestPayment), FormatVnd(row.TotalPayment), FormatVnd(row.ClosingBalance)
+            ]).ToList(),
+            rightAlign: [false, true, true, true, true, true]);
 
-                    col.Item().Text("1. CHI TIẾT CHI PHÍ LĂN BÁNH & VỐN ĐỐI ỨNG").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols => { cols.RelativeColumn(3f); cols.RelativeColumn(1.5f); });
-                        AddDealMoneyRow(t, "Giá xe niêm yết (đã gồm VAT 10%)", FormatVnd(sim.Rolling.ListPrice));
-                        AddDealMoneyRow(t, "Chiết khấu", $"- {FormatVnd(sim.Rolling.Discount)}");
-                        AddDealMoneyRow(t, "Giá bán sau CK (VAT tách 10%/1.10)", $"{FormatVnd(sim.Rolling.FinalPrice)} (VAT: {FormatVnd(sim.Rolling.ExtractedVat)})", bold: true);
-                        AddDealMoneyRow(t, $"Lệ phí trước bạ ({sim.Rolling.RegistrationRate * 100:0.#}%)", FormatVnd(sim.Rolling.RegistrationFee));
-                        AddDealMoneyRow(t, $"Phí cấp biển số ({sim.Rolling.FeeZone})", FormatVnd(sim.Rolling.PlateFee));
-                        AddDealMoneyRow(t, "Đăng kiểm + Đường bộ + TNDS", FormatVnd(sim.Rolling.InspectionFee + sim.Rolling.RoadFee + sim.Rolling.TndsFee));
-                        AddDealMoneyRow(t, "Bảo hiểm vật chất + Phụ kiện", FormatVnd(sim.Rolling.PhysicalInsuranceFee + sim.Rolling.AccessoriesAmount));
-                        TotalCell(t.Cell(), "TỔNG CHI PHÍ LĂN BÁNH");
-                        TotalCell(t.Cell(), FormatVnd(sim.Rolling.TotalRollingPayable), right: true);
-                        AddDealMoneyRow(t, $"Trả trước tiền xe ({sim.DownPaymentPercent}%)", FormatVnd(sim.DownPaymentAmount));
-                        AddDealMoneyRow(t, "Số tiền vay ngân hàng", FormatVnd(sim.LoanAmount), bold: true);
-                        AddDealMoneyRow(t, "Tổng tiền cần chuẩn bị ban đầu (Trả trước + Phí ĐK)", FormatVnd(sim.InitialCashRequired), bold: true, highlight: true);
-                        AddDealMoneyRow(t, "Trả tháng đầu (Dư nợ giảm dần) / Trả đều (Annuity)", $"{FormatVnd(sim.FirstMonthReducingPayment)} / {FormatVnd(sim.MonthlyAnnuityPayment)}");
-                        AddDealMoneyRow(t, "Tổng lãi phải trả (Giảm dần / Trả đều)", $"{FormatVnd(sim.TotalInterestReducing)} / {FormatVnd(sim.TotalInterestAnnuity)}");
-                    });
-
-                    col.Item().Text($"2. LỊCH TRẢ NỢ CHI TIẾT THEO DƯ NỢ GIẢM DẦN ({sim.TermMonths} KỲ)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(t =>
-                    {
-                        t.ColumnsDefinition(cols =>
-                        {
-                            cols.RelativeColumn(0.6f); cols.RelativeColumn(1.4f); cols.RelativeColumn(1.2f);
-                            cols.RelativeColumn(1.2f); cols.RelativeColumn(1.3f); cols.RelativeColumn(1.4f);
-                        });
-                        t.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Kỳ");
-                            HeaderCell(h.Cell(), "Dư nợ đầu", right: true);
-                            HeaderCell(h.Cell(), "Gốc", right: true);
-                            HeaderCell(h.Cell(), "Lãi", right: true);
-                            HeaderCell(h.Cell(), "Tổng trả", right: true);
-                            HeaderCell(h.Cell(), "Dư nợ cuối", right: true);
-                        });
-                        foreach (var row in sim.ReducingSchedule)
-                        {
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).Text(row.Month.ToString());
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).AlignRight().Text(FormatVnd(row.OpeningBalance));
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).AlignRight().Text(FormatVnd(row.PrincipalPayment));
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).AlignRight().Text(FormatVnd(row.InterestPayment));
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).AlignRight().Text(FormatVnd(row.TotalPayment)).Bold();
-                            t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(4).AlignRight().Text(FormatVnd(row.ClosingBalance));
-                        }
-                    });
-                });
-
-                page.Footer().Element(ComposeFooter);
-            });
-        }).GeneratePdf();
+        return pdf.Build();
     }
 
-    // ───────────────────────── Excel Builders ─────────────────────────
+    // ───────────────────────── Generic Master Exports (All 11 Wave 2-3 Resources) ─────────────────────────
+    public async Task<(byte[] Bytes, string FileName)?> BuildMasterWorkbookAsync(string resource, string? q = null, CancellationToken ct = default)
+    {
+        var table = await BuildMasterTableDataAsync(resource, q);
+        if (table is null) return null;
 
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add(table.Value.SheetName);
+        WriteHeaderRow(ws, table.Value.Headers);
+        for (int r = 0; r < table.Value.Rows.Count; r++)
+        {
+            var row = table.Value.Rows[r];
+            for (int c = 0; c < table.Value.Headers.Length; c++)
+                ws.Cell(r + 2, c + 1).Value = c < row.Length ? row[c] : "";
+        }
+        SetColumnWidths(ws, table.Value.Weights.Select(w => Math.Max(12, (double)w * 10)).ToArray());
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return (ms.ToArray(), $"MiniShowroom-Master-{SanitizeFilePart(resource)}.xlsx");
+    }
+
+    public async Task<(byte[] Bytes, string FileName)?> BuildMasterPdfAsync(string resource, string? q = null, CancellationToken ct = default)
+    {
+        var table = await BuildMasterTableDataAsync(resource, q);
+        if (table is null) return null;
+
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · DANH MỤC MASTER DATA",
+            table.Value.Title,
+            $"Tổng số bản ghi xuất: {table.Value.Rows.Count}",
+            [$"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}", $"Danh mục: {resource}"],
+            $"MiniShowroom Enterprise — {table.Value.Title}",
+            landscape: true);
+
+        pdf.AddTable(
+            table.Value.Headers,
+            table.Value.Weights,
+            table.Value.Rows.Select(r => (IReadOnlyList<string>)r).ToList());
+
+        return (pdf.Build(), $"MiniShowroom-Master-{SanitizeFilePart(resource)}.pdf");
+    }
+
+    private async Task<(string Title, string SheetName, string[] Headers, float[] Weights, List<string[]> Rows)?> BuildMasterTableDataAsync(string resource, string? q)
+    {
+        switch (resource.Trim().ToLowerInvariant())
+        {
+            case "branches":
+            {
+                var data = await entSvc.ListBranchesAsync(q, 1, 100);
+                return ("DANH MỤC CHI NHÁNH SHOWROOM", "ChiNhanh_Showroom",
+                    ["Mã CN", "Tên Showroom", "Vùng", "Tỉnh", "Quản lý", "Số khoang", "Trạng thái"],
+                    [1f, 2f, 1f, 0.7f, 1.4f, 0.8f, 0.9f],
+                    data.Items.Select(x => new[] { x.BranchCode, x.BranchName, x.Region, x.ProvinceCode, x.ManagerName ?? "—", x.BayCount.ToString(), x.IsActive ? "Hoạt động" : "Tạm đóng" }).ToList());
+            }
+            case "vehicles":
+            {
+                var data = await entSvc.ListVehicleUnitsAsync(q, null, 1, 100);
+                return ("KHO XE THỰC TẾ THEO SỐ KHUNG (VIN STOCK)", "KhoXe_VIN",
+                    ["VIN", "Mẫu xe", "Chi nhánh", "Màu", "Khu bãi", "Trạng thái", "PDI", "Giá vốn"],
+                    [1.7f, 1.8f, 1f, 1.1f, 1.2f, 1.1f, 0.8f, 1.3f],
+                    data.Items.Select(x => new[] { x.Vin, x.ModelName, x.BranchCode, x.ExteriorColor, x.WarehouseZone, x.Status, x.PdiStatus, FormatVnd(x.CostPrice) }).ToList());
+            }
+            case "consultants":
+            {
+                var data = await entSvc.ListConsultantsAsync(q, 1, 100);
+                return ("DANH MỤC TƯ VẤN BÁN HÀNG (TVBH)", "TuVanBanHang",
+                    ["Mã NV", "Họ tên", "Chi nhánh", "Nhóm", "Chỉ tiêu", "Max CK%", "Hạng HH"],
+                    [0.9f, 1.6f, 1f, 1.5f, 0.8f, 0.8f, 0.9f],
+                    data.Items.Select(x => new[] { x.StaffCode, x.FullName, x.BranchCode, x.TeamName, x.MonthlyTargetUnits.ToString(), $"{x.MaxDiscountLimitPct}%", x.CommissionTier }).ToList());
+            }
+            case "demo-vehicles":
+            {
+                var data = await entSvc.ListDemoVehiclesAsync(q, 1, 100);
+                return ("ĐỘI XE LÁI THỬ (DEMO FLEET)", "XeLaiThu_Demo",
+                    ["Mã xe", "Biển số", "Mẫu xe", "Chi nhánh", "ODO (km)", "Hạn BH", "Trạng thái"],
+                    [1.1f, 1.1f, 1.8f, 1f, 1f, 1f, 1f],
+                    data.Items.Select(x => new[] { x.VehicleCode, x.PlateNo, x.ModelName, x.BranchCode, x.CurrentOdo.ToString("N0"), x.InsuranceExpiry.ToString("dd/MM/yyyy"), x.Status }).ToList());
+            }
+            case "customers":
+            {
+                var data = await entSvc.ListCustomersAsync(q, 1, 100);
+                return ("DANH MỤC KHÁCH HÀNG SHOWROOM", "KhachHang_Master",
+                    ["Mã KH", "Loại", "Họ tên", "SĐT", "Tỉnh", "Hạng thẻ", "Điểm tích lũy"],
+                    [1f, 1f, 1.8f, 1.2f, 0.8f, 0.9f, 1f],
+                    data.Items.Select(x => new[] { x.CustomerCode, x.CustomerType, x.FullName, x.Phone, x.ProvinceCode, x.LoyaltyTier, x.PointsBalance.ToString("N0") }).ToList());
+            }
+            case "tax-rules":
+            {
+                var data = await entSvc.ListTaxRulesAsync(q, 1, 100);
+                return ("BIỂU THUẾ TRƯỚC BẠ & BIỂN SỐ VN 2026", "BieuThue_LPTB",
+                    ["Mã tỉnh", "Tỉnh / Thành", "Khu vực", "LPTB Du lịch", "LPTB Bán tải", "LPTB EV", "Phí biển số"],
+                    [0.9f, 1.8f, 1.1f, 1f, 1f, 0.8f, 1.3f],
+                    data.Items.Select(x => new[] { x.ProvinceCode, x.ProvinceName, x.FeeZone, $"{x.PassengerLptbPct}%", $"{x.PickupLptbPct}%", $"{x.EvLptbPct}%", FormatVnd(x.PlateFeeVnd) }).ToList());
+            }
+            case "accessories":
+            {
+                var data = await entSvc.ListAccessoriesAsync(q, 1, 100);
+                return ("DANH MỤC GÓI PHỤ KIỆN & DỊCH VỤ", "GoiPhuKien",
+                    ["Mã gói", "Tên gói phụ kiện", "Phân loại", "Giá vốn", "Giá niêm yết", "Áp dụng"],
+                    [1.2f, 2.4f, 1.2f, 1.2f, 1.2f, 1f],
+                    data.Items.Select(x => new[] { x.PackageCode, x.PackageName, x.Category, FormatVnd(x.CostPrice), FormatVnd(x.RetailPrice), x.ApplicableModels ?? "ALL" }).ToList());
+            }
+            case "promotions":
+            {
+                var data = await entSvc.ListPromotionsAsync(q, 1, 100);
+                return ("CHƯƠNG TRÌNH KHUYẾN MÃI & NGÂN SÁCH", "KhuyenMai",
+                    ["Mã CTKM", "Tên chương trình", "Loại", "Giá trị", "Ngân sách", "Đã dùng", "Hiệu lực đến"],
+                    [1.1f, 2.2f, 1f, 1.2f, 1.2f, 1.2f, 1f],
+                    data.Items.Select(x => new[] { x.PromoCode, x.PromoName, x.DiscountType, x.DiscountType == "Percent" ? $"{x.DiscountValue}%" : FormatVnd(x.DiscountValue), FormatVnd(x.TotalBudget), FormatVnd(x.RedeemedAmount), x.ValidTo.ToString("dd/MM/yyyy") }).ToList());
+            }
+            case "banks":
+            {
+                var data = await entSvc.ListBanksAsync(q, 1, 100);
+                return ("NGÂN HÀNG ĐỐI TÁC & GÓI TÍN DỤNG", "NganHang_DoiTac",
+                    ["Mã NH", "Tên ngân hàng", "Lãi ưu đãi", "Max LTV", "Kỳ hạn", "SLA duyệt (h)", "RM Phụ trách"],
+                    [0.8f, 1.6f, 0.9f, 0.8f, 0.8f, 0.9f, 1.5f],
+                    data.Items.Select(x => new[] { x.BankCode, x.BankName, $"{x.PreferentialRatePct}%", $"{x.MaxLtvPct}%", $"{x.MaxTermMonths}T", $"{x.SlaApprovalHours}h", x.RmContactName ?? "—" }).ToList());
+            }
+            case "reason-codes":
+            {
+                var data = await entSvc.ListReasonCodesAsync(q, 1, 100);
+                return ("MÃ LÝ DO MẤT KHÁCH / HỦY DEAL CHUẨN", "MaLyDo_Pareto",
+                    ["Nhóm", "Mã lý do", "Tiêu đề", "Mô tả chi tiết", "Trạng thái"],
+                    [1f, 1.2f, 2f, 2.4f, 0.9f],
+                    data.Items.Select(x => new[] { x.Category, x.Code, x.Title, x.Description ?? "—", x.IsActive ? "Hiệu lực" : "Khóa" }).ToList());
+            }
+            case "trade-ins":
+            {
+                var data = await entSvc.ListTradeInsAsync(q, 1, 100);
+                return ("PHIẾU THẨM ĐỊNH THU ĐỔI XE CŨ (TRADE-IN)", "ThamDinh_XeCu",
+                    ["Số phiếu", "Khách hàng", "Xe cũ", "Đời / Biển", "ODO", "Hạng", "Giá duyệt", "Trạng thái"],
+                    [1.2f, 1.4f, 1.6f, 1.1f, 0.9f, 0.6f, 1.2f, 1f],
+                    data.Items.Select(x => new[] { x.AppraisalNo, x.CustomerName, x.BrandModel, $"{x.ManufactureYear} · {x.PlateNo}", x.OdoKm.ToString("N0"), x.ConditionGrade, FormatVnd(x.ApprovedPrice), x.Status }).ToList());
+            }
+            default:
+                return null;
+        }
+    }
+
+    // ───────────────────────── Excel Sheet Builders ─────────────────────────
     private static void BuildModelsSheet(IXLWorksheet ws, List<VehicleModel> models)
     {
-        var headers = new[]
-        {
-            "Mã xe", "Tên mẫu xe", "Phiên bản", "Đời xe", "Nhiên liệu", "Số chỗ",
-            "Phân khúc", "Màu sắc", "Giá niêm yết (VNĐ)", "Bảo hành (tháng)", "Trạng thái"
-        };
+        var headers = new[] { "Mã xe", "Tên mẫu xe", "Phiên bản", "Đời xe", "Nhiên liệu", "Số chỗ", "Phân khúc", "Màu sắc", "Giá niêm yết (VNĐ)", "Bảo hành (tháng)", "Trạng thái" };
         WriteHeaderRow(ws, headers);
-
         for (var i = 0; i < models.Count; i++)
         {
             var r = i + 2;
@@ -791,24 +794,17 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
             ws.Cell(r, 6).Value = m.Seats ?? 0;
             ws.Cell(r, 7).Value = m.Segment ?? "";
             ws.Cell(r, 8).Value = m.Color ?? "";
-            ws.Cell(r, 9).Value = m.ListPrice;
-            ws.Cell(r, 9).Style.NumberFormat.Format = "#,##0";
+            SetMoneyCell(ws.Cell(r, 9), m.ListPrice);
             ws.Cell(r, 10).Value = m.WarrantyMonths;
             ws.Cell(r, 11).Value = m.IsActive ? "Đang kinh doanh" : "Ngừng bán";
         }
-
         SetColumnWidths(ws, 14, 24, 22, 10, 14, 10, 14, 16, 20, 18, 18);
     }
 
     private static void BuildLeadsSheet(IXLWorksheet ws, List<Lead> leads)
     {
-        var headers = new[]
-        {
-            "Mã KH", "Họ tên", "SĐT", "Email", "CCCD", "Địa chỉ",
-            "Nguồn", "Xe quan tâm", "Giai đoạn", "Phễu 7 bước", "NV Tư vấn", "Ghi chú", "Ngày tạo"
-        };
+        var headers = new[] { "Mã KH", "Họ tên", "SĐT", "Email", "CCCD", "Địa chỉ", "Nguồn", "Xe quan tâm", "Giai đoạn", "Phễu 7 bước", "NV Tư vấn", "Ghi chú", "Ngày tạo" };
         WriteHeaderRow(ws, headers);
-
         for (var i = 0; i < leads.Count; i++)
         {
             var r = i + 2;
@@ -828,18 +824,13 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
             ws.Cell(r, 13).Value = l.CreatedAt;
             ws.Cell(r, 13).Style.DateFormat.Format = "dd/MM/yyyy HH:mm";
         }
-
         SetColumnWidths(ws, 14, 24, 15, 24, 16, 28, 16, 22, 16, 22, 16, 34, 18);
     }
 
     private static void BuildTestDrivesSheet(IXLWorksheet ws, List<TestDrive> testDrives)
     {
-        var headers = new[]
-        {
-            "ID", "Mã KH", "Khách hàng", "SĐT", "Mẫu xe", "Thời gian hẹn", "Trạng thái", "GPLX", "Ghi chú"
-        };
+        var headers = new[] { "ID", "Mã KH", "Khách hàng", "SĐT", "Mẫu xe", "Thời gian hẹn", "Trạng thái", "GPLX", "Ghi chú" };
         WriteHeaderRow(ws, headers);
-
         for (var i = 0; i < testDrives.Count; i++)
         {
             var r = i + 2;
@@ -855,7 +846,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
             ws.Cell(r, 8).Value = td.DriverLicenseNo ?? "";
             ws.Cell(r, 9).Value = td.Note ?? "";
         }
-
         SetColumnWidths(ws, 10, 14, 24, 15, 24, 20, 16, 18, 36);
     }
 
@@ -870,7 +860,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
             "Ngày tạo", "Hẹn giao", "Ngày giao"
         };
         WriteHeaderRow(ws, headers);
-
         for (var i = 0; i < deals.Count; i++)
         {
             var r = i + 2;
@@ -899,24 +888,10 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
             ws.Cell(r, 22).Value = d.SalesPerson ?? "";
             ws.Cell(r, 23).Value = d.CreatedAt;
             ws.Cell(r, 23).Style.DateFormat.Format = "dd/MM/yyyy";
-            if (d.ExpectedDelivery.HasValue)
-            {
-                ws.Cell(r, 24).Value = d.ExpectedDelivery.Value;
-                ws.Cell(r, 24).Style.DateFormat.Format = "dd/MM/yyyy";
-            }
-            if (d.DeliveredAt.HasValue)
-            {
-                ws.Cell(r, 25).Value = d.DeliveredAt.Value;
-                ws.Cell(r, 25).Style.DateFormat.Format = "dd/MM/yyyy";
-            }
+            if (d.ExpectedDelivery.HasValue) { ws.Cell(r, 24).Value = d.ExpectedDelivery.Value; ws.Cell(r, 24).Style.DateFormat.Format = "dd/MM/yyyy"; }
+            if (d.DeliveredAt.HasValue) { ws.Cell(r, 25).Value = d.DeliveredAt.Value; ws.Cell(r, 25).Style.DateFormat.Format = "dd/MM/yyyy"; }
         }
-
-        SetColumnWidths(ws,
-            14, 14, 24, 15, 22, 16,
-            18, 16, 16, 16, 16, 16,
-            16, 20, 18, 18, 16,
-            18, 18, 20, 15, 16,
-            14, 14, 14);
+        SetColumnWidths(ws, 14, 14, 24, 15, 22, 16, 18, 16, 16, 16, 16, 16, 16, 20, 18, 18, 16, 18, 18, 20, 15, 16, 14, 14, 14);
     }
 
     private static void WriteHeaderRow(IXLWorksheet ws, string[] headers)
@@ -944,81 +919,6 @@ public sealed class ShowroomExportService(AppDbContext db, IShowroomService show
     {
         cell.Value = amount;
         cell.Style.NumberFormat.Format = "#,##0";
-    }
-
-    // ───────────────────────── PDF Helpers ─────────────────────────
-
-    private static void ComposeDocumentHeader(IContainer container, string title, string subtitle)
-    {
-        container.Column(col =>
-        {
-            col.Item().Background(TealHex).PaddingVertical(12).PaddingHorizontal(14).Column(inner =>
-            {
-                inner.Item().Text(title).Bold().FontSize(13.5f).FontColor("#FFFFFF");
-                inner.Item().PaddingTop(3).Text(subtitle).FontSize(9f).FontColor("#CCFBF1");
-            });
-        });
-    }
-
-    private static void ComposeFooter(IContainer container)
-    {
-        container.BorderTop(0.5f).BorderColor(BorderHex).PaddingTop(6).Row(row =>
-        {
-            row.RelativeItem().Text("MiniShowroom — Hệ thống quản lý bán hàng ô tô").FontSize(8.5f).FontColor(MutedHex);
-            row.RelativeItem().AlignRight().Text(text =>
-            {
-                text.DefaultTextStyle(s => s.FontSize(8.5f).FontColor(MutedHex));
-                text.Span("Trang ");
-                text.CurrentPageNumber();
-                text.Span(" / ");
-                text.TotalPages();
-            });
-        });
-    }
-
-    private static void HeaderCell(IContainer cell, string text, bool right = false)
-    {
-        var c = cell.Background(TealHex).Border(0.5f).BorderColor(TealHex).PaddingVertical(6).PaddingHorizontal(8);
-        if (right) c.AlignRight().Text(text).Bold().FontColor("#FFFFFF");
-        else c.Text(text).Bold().FontColor("#FFFFFF");
-    }
-
-    private static void TotalCell(IContainer cell, string text, bool right = false)
-    {
-        var c = cell.Background(TealLightHex).Border(0.75f).BorderColor(TealHex).PaddingVertical(7).PaddingHorizontal(8);
-        if (right) c.AlignRight().Text(text).Bold().FontColor(TealHex).FontSize(10f);
-        else c.Text(text).Bold().FontColor(TealHex).FontSize(10f);
-    }
-
-    private static void AddSpecRow(TableDescriptor t, string k1, string v1, string k2, string v2, bool highlightRight = false)
-    {
-        t.Cell().Background("#F8FAFC").Border(0.5f).BorderColor(BorderHex).Padding(6).Text(k1).FontColor(MutedHex);
-        t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(6).Text(v1).Bold();
-        t.Cell().Background("#F8FAFC").Border(0.5f).BorderColor(BorderHex).Padding(6).Text(k2).FontColor(MutedHex);
-        var c4 = t.Cell().Border(0.5f).BorderColor(BorderHex).Padding(6);
-        if (highlightRight) c4.Text(v2).Bold().FontColor(TealHex);
-        else c4.Text(v2).Bold();
-    }
-
-    private static void AddQuoteCostRow(TableDescriptor t, string label, string hn, string hcm, string prov)
-    {
-        t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8).Text(label);
-        t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8).AlignRight().Text(hn);
-        t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8).AlignRight().Text(hcm);
-        t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8).AlignRight().Text(prov);
-    }
-
-    private static void AddDealMoneyRow(TableDescriptor t, string label, string value, bool bold = false, bool highlight = false)
-    {
-        var left = t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8);
-        var right = t.Cell().Border(0.5f).BorderColor(BorderHex).PaddingVertical(5).PaddingHorizontal(8).AlignRight();
-
-        if (bold) left.Text(label).Bold();
-        else left.Text(label);
-
-        if (highlight) right.Text(value).Bold().FontColor("#B45309");
-        else if (bold) right.Text(value).Bold();
-        else right.Text(value);
     }
 
     private static string FormatVnd(decimal amount) => $"{amount.ToString("N0", ViCulture)} đ";

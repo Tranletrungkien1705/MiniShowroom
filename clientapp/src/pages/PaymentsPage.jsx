@@ -1,0 +1,166 @@
+import React, { useEffect, useState } from 'react'
+import { api, fmtDateTime, fmtMoney } from '../api'
+import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+
+export default function PaymentsPage({ orgVersion, notify }) {
+  const [rows, setRows] = useState([])
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(15)
+  const [receiptType, setReceiptType] = useState('')
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [deals, setDeals] = useState([])
+  const [form, setForm] = useState({ dealId: '', receiptType: 'Deposit', paymentMethod: 'VietQR', amount: 50000000, bankRefNo: '', note: '' })
+
+  const load = async (pg = page, sz = pageSize) => {
+    setErr('')
+    try {
+      const r = await api.payments({ receiptType, q, page: pg, pageSize: sz })
+      setRows(r.data.items || [])
+      setTotal(r.data.total ?? 0)
+      setTotalPages(r.data.totalPages ?? 1)
+      setPage(r.data.page ?? pg)
+    } catch (e) { setErr(e.message) }
+  }
+
+  useEffect(() => { load(page, pageSize) }, [receiptType, page, pageSize, orgVersion])
+  useEffect(() => {
+    api.deals(null, '', null).then(r => setDeals(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {})
+  }, [orgVersion])
+
+  const handleCreate = async (e) => {
+    e.preventDefault()
+    try {
+      const res = await api.createPayment(Number(form.dealId), {
+        receiptType: form.receiptType, paymentMethod: form.paymentMethod,
+        amount: Number(form.amount) || 0, bankRefNo: form.bankRefNo, note: form.note
+      })
+      notify(true, `Đã lập phiếu thu ${res.data.receiptNo} (Chờ kế toán đối soát)`)
+      setCreateOpen(false)
+      load(1, pageSize)
+    } catch (ex) { notify(false, ex.message) }
+  }
+
+  const verify = async (r) => {
+    try {
+      await api.verifyPayment(r.id)
+      notify(true, `Đã đối soát tiền về cho ${r.receiptNo} (${r.dealCode})`)
+      load(page, pageSize)
+    } catch (ex) { notify(false, ex.message) }
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <div>
+          <h1 style={{ margin: 0 }}>Phiếu thu &amp; Đối soát Ngân hàng (Payment Receipts)</h1>
+          <div className="muted" style={{ fontSize: 12.5 }}>Thu cọc giữ xe, tiền đối ứng, giải ngân NH, bù trừ Trade-in — đối soát Verified tự động mở khóa DepositCleared trên PDI</div>
+        </div>
+        <div className="sp" />
+        <select style={{ maxWidth: 165 }} value={receiptType} onChange={e => { setPage(1); setReceiptType(e.target.value) }}>
+          <option value="">Tất cả loại phiếu</option>
+          <option value="Deposit">Deposit (Đặt cọc)</option>
+          <option value="Counterpart">Counterpart (Đối ứng)</option>
+          <option value="BankDisbursement">BankDisbursement (Giải ngân)</option>
+          <option value="TradeInOffset">TradeInOffset (Đổi xe cũ)</option>
+          <option value="Refund">Refund (Hoàn tiền)</option>
+        </select>
+        <input style={{ maxWidth: 190 }} placeholder="Tìm số phiếu, Deal, KH…" value={q} onChange={e => setQ(e.target.value)} />
+        <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
+        <button className="btn sm" onClick={() => { setForm(f => ({ ...f, dealId: deals[0]?.id || '' })); setCreateOpen(true) }}>+ Lập Phiếu thu</button>
+      </div>
+
+      {err && <Flash msg={{ ok: false, text: err }} />}
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Số Phiếu</th>
+              <th>Thương vụ</th>
+              <th>Khách hàng</th>
+              <th>Loại phiếu</th>
+              <th>Phương thức</th>
+              <th>Mã tham chiếu</th>
+              <th className="right">Số tiền</th>
+              <th>Đối soát</th>
+              <th>Thời gian</th>
+              <th className="right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.id}>
+                <td><strong>{r.receiptNo}</strong></td>
+                <td><span className="pill">{r.dealCode}</span></td>
+                <td>{r.customerName}</td>
+                <td><Badge text={r.receiptType} css={r.receiptType === 'Refund' ? 'danger' : 'primary'} /></td>
+                <td>{r.paymentMethod}</td>
+                <td>{r.bankRefNo || '—'}</td>
+                <td className="right"><strong>{fmtMoney(r.amount)}</strong></td>
+                <td><Badge text={r.verificationStatus} css={r.verificationStatus === 'Verified' ? 'success' : 'warning'} /></td>
+                <td>{fmtDateTime(r.createdAt)}</td>
+                <td className="right">
+                  {r.verificationStatus !== 'Verified' ? (
+                    <button className="btn xs" onClick={() => verify(r)}>Xác nhận tiền về</button>
+                  ) : (
+                    <span className="muted" style={{ fontSize: 11.5 }}>{r.verifiedBy || 'Kế toán'}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && <tr><td colSpan={10} className="muted" style={{ padding: 20 }}>Chưa có phiếu thu nào.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages}
+        onPageChange={p => setPage(p)} onPageSizeChange={sz => { setPage(1); setPageSize(sz) }} />
+
+      {createOpen && (
+        <Modal title="Lập Phiếu thu / Đặt cọc mới" onClose={() => setCreateOpen(false)}>
+          <form onSubmit={handleCreate}>
+            <Field label="Thương vụ (Deal) *">
+              <select required value={form.dealId} onChange={e => setForm({ ...form, dealId: e.target.value })}>
+                <option value="">-- Chọn Deal --</option>
+                {deals.filter(d => d.status !== 3).map(d => <option key={d.id} value={d.id}>{d.code} — {d.buyerName || d.leadName} ({fmtMoney(d.totalPayable)})</option>)}
+              </select>
+            </Field>
+            <div className="row">
+              <Field label="Loại phiếu">
+                <select value={form.receiptType} onChange={e => setForm({ ...form, receiptType: e.target.value })}>
+                  <option value="Deposit">Deposit (Đặt cọc)</option>
+                  <option value="Counterpart">Counterpart (Đối ứng)</option>
+                  <option value="BankDisbursement">BankDisbursement (Giải ngân)</option>
+                  <option value="TradeInOffset">TradeInOffset (Bù trừ xe cũ)</option>
+                </select>
+              </Field>
+              <Field label="Phương thức">
+                <select value={form.paymentMethod} onChange={e => setForm({ ...form, paymentMethod: e.target.value })}>
+                  <option value="VietQR">VietQR</option>
+                  <option value="Chuyển khoản NH">Chuyển khoản NH</option>
+                  <option value="Tiền mặt">Tiền mặt</option>
+                  <option value="Thẻ POS">Thẻ POS</option>
+                </select>
+              </Field>
+            </div>
+            <div className="row">
+              <Field label="Số tiền (đ) *"><input type="number" required min={1000} value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} /></Field>
+              <Field label="Mã tham chiếu FT / RefNo"><input value={form.bankRefNo} onChange={e => setForm({ ...form, bankRefNo: e.target.value })} placeholder="VD: FT2603001" /></Field>
+            </div>
+            <Field label="Ghi chú"><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+            <div className="actions" style={{ marginTop: 14 }}>
+              <button type="button" className="btn gray sm" onClick={() => setCreateOpen(false)}>Hủy</button>
+              <button type="submit" className="btn sm">Lưu Phiếu thu</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  )
+}

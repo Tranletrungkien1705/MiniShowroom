@@ -79,4 +79,26 @@ public class ExportController(IShowroomExportService exportSvc) : ControllerBase
         var bytes = await exportSvc.BuildCalculatorQuotePdfAsync(req, ct);
         return File(bytes, PdfMime, $"DuToan-TraGop-{DateTime.Now:yyyyMMdd}.pdf");
     }
+
+    [HttpGet("enterprise-bi.xlsx")]
+    public async Task<IActionResult> ExportEnterpriseBiExcel(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] string? salesPerson = null,
+        CancellationToken ct = default)
+    {
+        var bytes = await exportSvc.BuildEnterpriseBiWorkbookAsync(from, to, salesPerson, ct);
+        return File(bytes, ExcelMime, $"MiniShowroom-EnterpriseBI-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("enterprise-bi.pdf")]
+    public async Task<IActionResult> ExportEnterpriseBiPdf(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] string? salesPerson = null,
+        CancellationToken ct = default)
+    {
+        var bytes = await exportSvc.BuildEnterpriseBiPdfAsync(from, to, salesPerson, ct);
+        return File(bytes, PdfMime, $"MiniShowroom-EnterpriseBI-{DateTime.Now:yyyyMMdd}.pdf");
+    }
 }

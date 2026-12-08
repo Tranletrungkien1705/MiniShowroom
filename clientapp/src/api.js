@@ -86,6 +86,7 @@ export const api = {
   // Dashboard & BI
   dashboard: () => req('/dashboard'),
   conversionFunnelReport: (params) => req(`/reports/conversion-funnel${buildQuery(params)}`),
+  enterpriseBi: (params) => req(`/reports/enterprise-bi${buildQuery(params)}`),
 
   // Models CRUD
   models: (activeOnly = false, params = {}) => req(`/models${buildQuery({ activeOnly, ...params })}`),
@@ -112,7 +113,7 @@ export const api = {
   deleteTestDrive: (id) => req(`/testdrives/${id}`, { method: 'DELETE' }),
   setTdStatus: (id, status) => req(`/testdrives/${id}/status`, { method: 'POST', body: { status } }),
 
-  // Deals CRUD & Handover
+  // Deals, VIN Stock, Swap VIN & Handover
   deals: (status, q = '', page, pageSize = 15) =>
     req(`/deals${buildQuery({ status, q, page, pageSize: page ? pageSize : undefined })}`),
   deal: (id) => req(`/deals/${id}`),
@@ -122,11 +123,46 @@ export const api = {
   dealAction: (id, to, cancelReason = '', enforceChecklistGuard = false) =>
     req(`/deals/${id}/action`, { method: 'POST', body: { to, cancelReason, enforceChecklistGuard } }),
   assignVehicle: (id, b) => req(`/deals/${id}/assign-vehicle`, { method: 'POST', body: b }),
+  availableVehicles: (modelId) => req(`/vehicles/available${buildQuery({ modelId })}`),
+  swapDealVin: (id, newVin, reason, actor = 'showroom-mgr') =>
+    req(`/deals/${id}/swap-vin`, { method: 'POST', body: { newVin, reason, actor } }),
 
   handovers: () => req('/handovers'),
   getHandover: (dealId) => req(`/deals/${dealId}/handover`),
   saveHandover: (dealId, b) => req(`/deals/${dealId}/handover`, { method: 'PUT', body: b }),
   completeHandover: (dealId) => req(`/deals/${dealId}/handover/complete`, { method: 'POST' }),
+
+  // Quotations & Multi-tier Approval
+  quotations: (params = {}) => req(`/quotations${buildQuery(params)}`),
+  createQuotation: (b) => req('/quotations', { method: 'POST', body: b }),
+  requestQuotationApproval: (id) => req(`/quotations/${id}/request-approval`, { method: 'POST' }),
+  approveQuotation: (id, approver) => req(`/quotations/${id}/approve`, { method: 'POST', body: { approver } }),
+  rejectQuotation: (id, reason) => req(`/quotations/${id}/reject`, { method: 'POST', body: { reason } }),
+  sendQuotation: (id) => req(`/quotations/${id}/send`, { method: 'POST' }),
+  convertQuotationToDeal: (id) => req(`/quotations/${id}/convert-to-deal`, { method: 'POST' }),
+
+  // Payments & Bank Loans
+  payments: (params = {}) => req(`/payments${buildQuery(params)}`),
+  dealPayments: (dealId) => req(`/deals/${dealId}/payments`),
+  createPayment: (dealId, b) => req(`/deals/${dealId}/payments`, { method: 'POST', body: b }),
+  verifyPayment: (id, approver = 'Kế toán trưởng') => req(`/payments/${id}/verify`, { method: 'POST', body: { approver } }),
+
+  loans: (params = {}) => req(`/loans${buildQuery(params)}`),
+  createLoan: (b) => req('/loans', { method: 'POST', body: b }),
+  transitionLoan: (id, b) => req(`/loans/${id}/transition`, { method: 'POST', body: b }),
+
+  // 11 Wave 2-3 Master Resources
+  mastersList: (resource, params = {}) => req(`/masters/${resource}${buildQuery(params)}`),
+  mastersCreate: (resource, b) => req(`/masters/${resource}`, { method: 'POST', body: b }),
+  mastersUpdate: (resource, id, b) => req(`/masters/${resource}/${id}`, { method: 'PUT', body: b }),
+  mastersDelete: (resource, id) => req(`/masters/${resource}/${id}`, { method: 'DELETE' }),
+  exportMasterExcel: (resource, q = '') => downloadBlob(`/masters/${resource}/export.xlsx${buildQuery({ q })}`, `MiniShowroom-Master-${resource}.xlsx`),
+  exportMasterPdf: (resource, q = '') => downloadBlob(`/masters/${resource}/export.pdf${buildQuery({ q })}`, `MiniShowroom-Master-${resource}.pdf`),
+
+  // Outbox & Audit
+  outbox: (params = {}) => req(`/system/outbox${buildQuery(params)}`),
+  retryOutbox: (id) => req(`/system/outbox/${id}/retry`, { method: 'POST' }),
+  auditLogs: (params = {}) => req(`/system/audit${buildQuery(params)}`),
 
   // Calculator
   calculatorPresets: () => req('/calculator/presets'),
@@ -139,6 +175,8 @@ export const api = {
   exportDealProposalPdf: (id, code) => downloadBlob(`/export/deals/${id}/proposal.pdf`, `phieu-chot-deal-${code || id}.pdf`),
   exportConversionFunnelExcel: (params) => downloadBlob(`/export/conversion-funnel.xlsx${buildQuery(params)}`, 'MiniShowroom-BaoCaoBI.xlsx'),
   exportConversionFunnelPdf: (params) => downloadBlob(`/export/conversion-funnel.pdf${buildQuery(params)}`, 'MiniShowroom-BaoCaoBI.pdf'),
+  exportEnterpriseBiExcel: (params) => downloadBlob(`/export/enterprise-bi.xlsx${buildQuery(params)}`, 'MiniShowroom-EnterpriseBI.xlsx'),
+  exportEnterpriseBiPdf: (params) => downloadBlob(`/export/enterprise-bi.pdf${buildQuery(params)}`, 'MiniShowroom-EnterpriseBI.pdf'),
   exportCalculatorExcel: (params) => downloadBlob(`/export/calculator-quote.xlsx${buildQuery(params)}`, 'DuToan-TraGop.xlsx'),
   exportCalculatorPdf: (params) => downloadBlob(`/export/calculator-quote.pdf${buildQuery(params)}`, 'DuToan-TraGop.pdf')
 }

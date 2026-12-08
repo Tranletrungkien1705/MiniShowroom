@@ -70,6 +70,8 @@ export default function LeadsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 210 }} placeholder="Tìm tên / SĐT / mã / Sale…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => setModalLead({})}>+ Thêm khách</button>
       </div>
 

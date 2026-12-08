@@ -7,10 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using MiniShowroom.Data;
 using MiniShowroom.Models;
 using MiniShowroom.Services;
-using QuestPDF.Infrastructure;
 using Serilog;
-
-QuestPDF.Settings.License = LicenseType.Community;
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -29,6 +26,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IShowroomService, ShowroomService>();
+builder.Services.AddScoped<IEnterpriseShowroomService, EnterpriseShowroomService>();
 builder.Services.AddScoped<IShowroomExportService, ShowroomExportService>();
 builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao xe
 

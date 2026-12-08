@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 
-export default function DashboardPage({ orgVersion }) {
+export default function DashboardPage({ orgVersion, notify }) {
   const [d, setD] = useState(null)
   const [cache, setCache] = useState('')
   useEffect(() => {
@@ -18,9 +18,11 @@ export default function DashboardPage({ orgVersion }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Tổng quan bán hàng Showroom {cache && <span className="pill">cache: {cache}</span>}</h1>
         <div className="sp" />
+        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify?.(false, e.message))}>Xuất Excel (.xlsx)</button>
+        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify?.(false, e.message))}>In / Tải PDF</button>
         <Link className="btn ghost sm" to="/calculator">Tính lăn bánh &amp; Trả góp</Link>
         <Link className="btn ghost sm" to="/handover">Checklist Giao xe &amp; PDI</Link>
-        <Link className="btn sm" to="/reports">Báo cáo BI Chuyển đổi</Link>
+        <Link className="btn sm" to="/reports">Báo cáo BI (10 góc nhìn)</Link>
       </div>
 
       <div className="grid kpis" style={{ marginBottom: 16 }}>
