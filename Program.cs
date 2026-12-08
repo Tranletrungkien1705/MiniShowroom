@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniShowroom.Data;
@@ -30,6 +31,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IShowroomService, ShowroomService>();
 builder.Services.AddScoped<IShowroomExportService, ShowroomExportService>();
 builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao xe
+
 // SSO chung: tin token MiniSSO (OIDC RS256).
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -44,9 +46,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddFleetObs();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllers();
 
 var app = builder.Build();
+
+var forwardedHeadersOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedHeadersOptions.KnownNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
+
 var isPostgres = DbUtil.IsPostgres(conn);
 var seedState = "pending";
 string? seedError = null;
@@ -140,10 +151,10 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "shw_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
-    return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
+    return Results.Ok(new { orgId = org.Id, name = org.Name, apiKey = org.ApiKey });
 });
 
-// Import hàng loạt model xe thật từ Mst_CarModel (SQL nguồn 2010.HTC). Dedupe theo Code.
+// Import hàng loạt model xe thật. Dedupe theo Code.
 app.MapPost("/api/import/models", async (List<ImportModelDto> rows, AppDbContext db) =>
 {
     if (rows is null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu import." });
@@ -164,7 +175,7 @@ app.MapPost("/api/import/models", async (List<ImportModelDto> rows, AppDbContext
     return Results.Ok(new { added, skipped, total = rows.Count });
 });
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapControllers();
 app.MapFallbackToFile("index.html");
 app.Run();
 

@@ -1,0 +1,125 @@
+import React, { useEffect, useState } from 'react'
+import { api, fmtDateTime } from '../api'
+import { Badge, Field, Flash } from '../components/Common'
+
+export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
+  const [data, setData] = useState(null)
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = () => api.orgs().then(r => setData(r.data)).catch(e => setErr(e.message))
+  useEffect(() => { load() }, [orgVersion])
+
+  const handleCreate = async (e) => {
+    e.preventDefault()
+    if (!name.trim()) { setErr('Vui lòng nhập tên showroom / tổ chức.'); return }
+    setBusy(true); setErr('')
+    try {
+      const res = await api.registerOrg(name.trim())
+      await api.switchOrg(res.data.apiKey)
+      setName('')
+      notify(true, `Đã tạo và chuyển sang "${res.data.name}"`)
+      onOrgChanged()
+    } catch (ex) {
+      setErr(ex.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSwitch = async (org) => {
+    setBusy(true); setErr('')
+    try {
+      await api.switchOrg(org.apiKey)
+      notify(true, `Đã chuyển sang showroom: ${org.name}`)
+      onOrgChanged()
+    } catch (ex) {
+      setErr(ex.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleReset = async () => {
+    setBusy(true); setErr('')
+    try {
+      await api.resetOrg()
+      notify(true, 'Đã quay về Demo Showroom mặc định')
+      onOrgChanged()
+    } catch (ex) {
+      setErr(ex.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Quản lý Tổ chức / Chi nhánh Showroom (Multi-Tenant)</h1>
+        <div className="sp" />
+        <button className="btn gray sm" disabled={busy} onClick={handleReset}>Về Demo Showroom mặc định</button>
+      </div>
+
+      {err && <Flash msg={{ ok: false, text: err }} />}
+
+      <div className="grid-2">
+        <div className="card">
+          <h2>Tạo Showroom / Tenant mới</h2>
+          <p className="muted" style={{ fontSize: 13 }}>
+            Mỗi Showroom có dữ liệu Mẫu xe, Khách hàng, Lịch lái thử, Hợp đồng và PDI tách biệt hoàn toàn theo khóa thuê bao (`org_key` / `X-Api-Key`).
+          </p>
+          <form onSubmit={handleCreate}>
+            <Field label="Tên Showroom / Đại lý *">
+              <input placeholder="VD: Showroom Cầu Giấy 3S" value={name} onChange={e => setName(e.target.value)} />
+            </Field>
+            <div style={{ marginTop: 12 }}>
+              <button className="btn" type="submit" disabled={busy}>+ Tạo &amp; Chuyển sang Showroom mới</button>
+            </div>
+          </form>
+        </div>
+
+        <div className="card">
+          <h2>Showroom đang hoạt động</h2>
+          {data ? (
+            <dl className="dl">
+              <dt>Tên hiện tại</dt><dd><strong>{data.currentOrgName}</strong></dd>
+              <dt>Org ID</dt><dd><span className="pill">{data.currentOrgId}</span></dd>
+              <dt>API Key</dt><dd><code>{data.currentApiKey}</code></dd>
+            </dl>
+          ) : <p className="muted">Đang tải…</p>}
+        </div>
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tên Showroom</th>
+              <th>API Key</th>
+              <th>Ngày tạo</th>
+              <th>Trạng thái</th>
+              <th className="right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(data?.items || []).map(o => (
+              <tr key={o.id}>
+                <td><strong>{o.name}</strong></td>
+                <td><code>{o.apiKey}</code></td>
+                <td>{fmtDateTime(o.createdAt)}</td>
+                <td>{o.isCurrent ? <Badge text="Đang chọn" css="success" /> : <Badge text="Sẵn sàng" css="secondary" />}</td>
+                <td className="right">
+                  <button className="btn sm" disabled={o.isCurrent || busy} onClick={() => handleSwitch(o)}>
+                    {o.isCurrent ? 'Đang kích hoạt' : 'Chuyển sang Showroom này'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}

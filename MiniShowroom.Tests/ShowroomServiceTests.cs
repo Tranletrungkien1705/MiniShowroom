@@ -177,10 +177,20 @@ public class ShowroomServiceTests
                 VatAmount = 90_000_000, RegistrationFee = 90_000_000, PlateFee = 20_000_000, InsuranceAmount = 12_000_000, AccessoriesAmount = 8_000_000
             });
             var d = await svc.GetDealAsync(did);
-            // final = 900 - 10 = 890; total = 890 + 90 + 90 + 20 + 12 + 8 = 1110 (triệu)
+            // Giá xe đã gồm VAT (IsPriceVatInclusive = true) => không cộng chồng VAT lên FinalPrice!
+            // final = 900 - 10 = 890; total = 890 + 90 + 20 + 12 + 8 = 1020 (triệu)
             Assert.Equal(890_000_000, d!.FinalPrice);
-            Assert.Equal(1_110_000_000, d.TotalPayable);
-            Assert.Equal(1_060_000_000, d.Remaining);   // 1110 - 50 cọc (tiền mặt, không vay)
+            Assert.Equal(1_020_000_000, d.TotalPayable);
+            Assert.Equal(970_000_000, d.Remaining);   // 1020 - 50 cọc (tiền mặt, không vay)
+
+            // Khi giá chưa gồm VAT (IsPriceVatInclusive = false) => cộng VAT lên FinalPrice
+            var didExcl = await svc.CreateDealAsync(new Deal
+            {
+                LeadId = lid, ModelId = mid, Price = 900_000_000, Discount = 10_000_000, DepositAmount = 50_000_000,
+                IsPriceVatInclusive = false, VatAmount = 89_000_000, RegistrationFee = 90_000_000, PlateFee = 20_000_000, InsuranceAmount = 12_000_000, AccessoriesAmount = 8_000_000
+            });
+            var dExcl = await svc.GetDealAsync(didExcl);
+            Assert.Equal(1_109_000_000, dExcl!.TotalPayable);
         }
     }
 

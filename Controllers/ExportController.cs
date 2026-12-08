@@ -43,4 +43,40 @@ public class ExportController(IShowroomExportService exportSvc) : ControllerBase
 
         return File(result.Value.Bytes, PdfMime, result.Value.FileName);
     }
+
+    [HttpGet("conversion-funnel.xlsx")]
+    public async Task<IActionResult> ExportConversionFunnelExcel(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] string? salesPerson = null,
+        CancellationToken ct = default)
+    {
+        var bytes = await exportSvc.BuildConversionFunnelWorkbookAsync(from, to, salesPerson, ct);
+        return File(bytes, ExcelMime, $"MiniShowroom-BaoCaoBI-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("conversion-funnel.pdf")]
+    public async Task<IActionResult> ExportConversionFunnelPdf(
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] string? salesPerson = null,
+        CancellationToken ct = default)
+    {
+        var bytes = await exportSvc.BuildConversionFunnelPdfAsync(from, to, salesPerson, ct);
+        return File(bytes, PdfMime, $"MiniShowroom-BaoCaoBI-{DateTime.Now:yyyyMMdd}.pdf");
+    }
+
+    [HttpGet("calculator-quote.xlsx")]
+    public async Task<IActionResult> ExportCalculatorQuoteExcel([FromQuery] LoanSimulationRequest req, CancellationToken ct)
+    {
+        var bytes = await exportSvc.BuildCalculatorQuoteWorkbookAsync(req, ct);
+        return File(bytes, ExcelMime, $"DuToan-TraGop-{DateTime.Now:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("calculator-quote.pdf")]
+    public async Task<IActionResult> ExportCalculatorQuotePdf([FromQuery] LoanSimulationRequest req, CancellationToken ct)
+    {
+        var bytes = await exportSvc.BuildCalculatorQuotePdfAsync(req, ct);
+        return File(bytes, PdfMime, $"DuToan-TraGop-{DateTime.Now:yyyyMMdd}.pdf");
+    }
 }
