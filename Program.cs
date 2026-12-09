@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -72,7 +73,8 @@ builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao x
 
 // SSO chung: tin token MiniSSO (OIDC RS256).
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
+if (string.IsNullOrEmpty(ssoClientSecret)) Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; legacy password flow sẽ không hoạt động.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -92,9 +94,41 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         }
     };
 });
-builder.Services.AddAuthorization();
+const string ApiKeyOkItem = "ApiKeyOrgValid";
+static bool IsAnonymousAllowedPath(PathString p)
+{
+    if (!p.StartsWithSegments("/api")) return true;   // static/SPA fallback, /health, /healthz...
+    return p.StartsWithSegments("/api/auth")
+        || p.StartsWithSegments("/api/v1/auth")
+        || p.StartsWithSegments("/api/v1/consent")
+        || p.StartsWithSegments("/api/v1/copilot");
+}
+static bool IsRequestAllowed(AuthorizationHandlerContext ctx)
+{
+    var http = ctx.Resource switch
+    {
+        HttpContext h => h,
+        Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext f => f.HttpContext,
+        _ => null
+    };
+    if (ctx.User.Identity?.IsAuthenticated == true) return true;
+    if (http is null) return false;
+    if (IsAnonymousAllowedPath(http.Request.Path)) return true;
+    return http.Items.TryGetValue(ApiKeyOkItem, out var ok) && ok is true;
+}
+var globalPolicy = new AuthorizationPolicyBuilder().RequireAssertion(IsRequestAllowed).Build();
+
+builder.Services.AddAuthorization(o => { o.FallbackPolicy = globalPolicy; });
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .SetIsOriginAllowed(origin =>
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
+        return u.Host == "localhost" || u.Host == "127.0.0.1"
+            || u.Host == "onrender.com" || u.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+    })
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddFleetObs();
-builder.Services.AddControllers();
+builder.Services.AddControllers(o => o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(globalPolicy)));
 
 var app = builder.Build();
 
@@ -150,7 +184,29 @@ else
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minishowroom");
+app.UseCors();
 app.UseAuthentication();
+
+// Xác thực X-Api-Key / cookie tenant -> gán Org; đánh dấu hợp lệ cho policy (phải chạy TRƯỚC UseAuthorization).
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/healthz")) { await next(); return; }
+    var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
+    if (!string.IsNullOrWhiteSpace(key))
+    {
+        using var lookup = app.Services.CreateScope();
+        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
+        if (org != null)
+        {
+            ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
+            ctx.Items[ApiKeyOkItem] = true;
+        }
+    }
+    await next();
+});
+
 app.UseAuthorization();
 
 // SSO chung: endpoint xác thực bằng token MiniSSO & OAuth2/PKCE.
@@ -168,24 +224,10 @@ app.MapVinaSsoAuthEndpoints(o =>
     o.LegacyPasswordClientSecret = ssoClientSecret;
 });
 
-app.Use(async (ctx, next) =>
-{
-    if (ctx.Request.Path.StartsWithSegments("/healthz")) { await next(); return; }
-    var key = ctx.Request.Headers["X-Api-Key"].FirstOrDefault();
-    if (string.IsNullOrWhiteSpace(key)) ctx.Request.Cookies.TryGetValue(TenantContext.CookieName, out key);
-    if (!string.IsNullOrWhiteSpace(key))
-    {
-        using var lookup = app.Services.CreateScope();
-        var ldb = lookup.ServiceProvider.GetRequiredService<AppDbContext>();
-        var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key);
-        if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
-    }
-    await next();
-});
-
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
+app.MapGet("/health", () => "ok");
 app.MapGet("/api/seed-status", () => Results.Ok(new { app = "minishowroom", provider = isPostgres ? "postgres" : "sqlite", seedState, seedError }));
 
 // API tiếp nhận lead từ web/landing page (form khách để lại thông tin)

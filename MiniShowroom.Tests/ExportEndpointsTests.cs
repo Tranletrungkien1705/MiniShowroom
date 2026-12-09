@@ -1,10 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Encodings.Web;
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace MiniShowroom.Tests;
@@ -25,6 +32,37 @@ public sealed class ExportEndpointsTests : IClassFixture<ExportEndpointsTests.Sh
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                    options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                    options.DefaultScheme = TestAuthHandler.SchemeName;
+                }).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+            });
+        }
+
+        private sealed class TestAuthHandler(
+            IOptionsMonitor<AuthenticationSchemeOptions> options,
+            ILoggerFactory logger,
+            UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+        {
+            public const string SchemeName = "ShowroomTestAuth";
+
+            protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+            {
+                var claims = new[]
+                {
+                    new Claim("sub", "showroom-test-admin"),
+                    new Claim("name", "Showroom Test Admin"),
+                    new Claim("email", "admin@minishowroom.vn"),
+                    new Claim("role", "Admin"),
+                    new Claim("role", "QL Showroom")
+                };
+                var identity = new ClaimsIdentity(claims, SchemeName, "name", "role");
+                return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
+            }
         }
 
         public new void Dispose()
