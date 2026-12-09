@@ -62,13 +62,15 @@ const NAV_ITEMS = [
   { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4 }
 ]
 
-function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, toast, notify }) {
+// Non-tabular screens: never show page-level export buttons, even if a stale exportConfig exists.
+const EXPORT_EXCLUDED_PATHS = ['/', '/calculator', '/orgs']
+
+function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const { exportConfig } = useVinaPageExportContext()
   const [exportBusy, setExportBusy] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [navSearch, setNavSearch] = useState('')
-  const [masterExpanded, setMasterExpanded] = useState(false)
   const [err, setErr] = useState('')
   const [accountOpen, setAccountOpen] = useState(false)
   const [consentOpen, setConsentOpen] = useState(false)
@@ -100,6 +102,15 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
   }, [session?.email, session?.name])
 
   const currentItem = NAV_ITEMS.find(n => n.path === location.pathname || (n.path === '/leads' && location.pathname.startsWith('/leads/'))) || NAV_ITEMS[0]
+
+  const [openGroups, setOpenGroups] = useState(() => [currentItem.group])
+  useEffect(() => {
+    setOpenGroups(prev => (prev.includes(currentItem.group) ? prev : [...prev, currentItem.group]))
+  }, [currentItem.group])
+  const toggleGroup = (g) => setOpenGroups(prev => (prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]))
+
+  const canExport = !EXPORT_EXCLUDED_PATHS.includes(location.pathname) &&
+    Boolean(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
 
   const groupedNav = useMemo(() => {
     const kw = navSearch.trim().toLowerCase()
@@ -145,7 +156,6 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
 
   const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
-  const ssoRegisterUrl = session?.ssoRegisterUrl || `${ssoAuthority}/register`
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
 
   return (
@@ -154,6 +164,9 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
         <div className="nav-left">
           <button type="button" className="nav-mobile-toggle" onClick={() => setMobileOpen(v => !v)} aria-label="Mở menu điều hướng">
             {mobileOpen ? '✕' : '☰'}
+          </button>
+          <button type="button" className="nav-sidebar-toggle" onClick={() => setSidebarCollapsed(v => !v)} title="Thu gọn / Mở rộng menu" aria-label="Thu gọn / Mở rộng menu">
+            {sidebarCollapsed ? '☰' : '⇄'}
           </button>
           <Link to="/" className="brand" style={{ textDecoration: 'none' }}>
             <span className="brand-badge">SR</span>
@@ -175,51 +188,19 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
             </select>
           </div>
           <div className="nav-exports">
-            <button
-              type="button"
-              className="btn sm nav-export"
-              disabled={!!exportBusy || !exportConfig?.onExportExcel}
-              onClick={() => handleScreenExport('xlsx')}
-              title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
-            >
-              {exportBusy === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
+            <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
+              {`${session?.tenant ? `[${session.tenant}] ` : ''}${session?.name || session?.email || 'Tài khoản'}`}
             </button>
-            <button
-              type="button"
-              className="btn sm nav-export-pdf"
-              disabled={!!exportBusy || !exportConfig?.onExportPdf}
-              onClick={() => handleScreenExport('pdf')}
-              title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
-            >
-              {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
-            </button>
-            {session?.authenticated ? (
-              <>
-                <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
-                  {`${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`}
-                </button>
-                <button type="button" className="btn sm nav-sso" onClick={onLogout}>Đăng xuất</button>
-              </>
-            ) : (
-              <>
-                <button type="button" className="btn sm nav-sso" onClick={() => onStartSsoLogin(ssoLoginUrl)}>
-                  Đăng nhập MiniSSO
-                </button>
-                <a className="btn sm nav-sso" href={ssoRegisterUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
-                  Đăng ký
-                </a>
-              </>
-            )}
+            <button type="button" className="btn sm nav-sso" onClick={onLogout}>Đăng xuất</button>
           </div>
         </div>
       </header>
 
       <div className="sr-body">
         {mobileOpen && <div className="sr-backdrop" onClick={() => setMobileOpen(false)} />}
-        <aside className={`sr-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        <aside className={`sr-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
           <div className="sr-sidebar-head">
             <span className="sr-sidebar-title">Điều hướng Showroom 3S</span>
-            <button type="button" className="sr-collapse-btn" onClick={() => setCollapsed(v => !v)} title="Thu gọn / Mở rộng">⇄</button>
             <button type="button" className="btn xs gray sr-mobile-only" onClick={() => setMobileOpen(false)}>Đóng</button>
           </div>
 
@@ -229,25 +210,19 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
 
           <div className="sr-subnav">
             {groupedNav.map(grp => {
-              const isTier4 = grp.group === TIER_4
-              const isExpanded = !isTier4 || masterExpanded || Boolean(navSearch.trim()) ||
-                location.pathname.startsWith('/masters') || location.pathname === '/models' || location.pathname === '/orgs' || location.pathname.startsWith('/system')
+              const isOpen = Boolean(navSearch.trim()) || openGroups.includes(grp.group)
               return (
                 <div key={grp.group}>
-                  {isTier4 ? (
-                    <button
-                      type="button"
-                      className="sr-nav-group"
-                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingRight: 8 }}
-                      onClick={() => setMasterExpanded(v => !v)}
-                    >
-                      <span>{grp.group}</span>
-                      <span>{isExpanded ? '▾' : '▸'}</span>
-                    </button>
-                  ) : (
-                    <div className="sr-nav-group">{grp.group}</div>
-                  )}
-                  {isExpanded && grp.items.map(item => (
+                  <button
+                    type="button"
+                    className="sr-nav-group sr-nav-group-btn"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleGroup(grp.group)}
+                  >
+                    <span>{grp.group}</span>
+                    <span>{isOpen ? '▾' : '▸'}</span>
+                  </button>
+                  {isOpen && grp.items.map(item => (
                     <NavLink key={item.path} to={item.path} end={item.path === '/'} className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`} title={item.label}>
                       <span className="sr-sublink-dot" />
                       <span>{item.label}</span>
@@ -280,6 +255,28 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
               <strong>{currentItem.label}</strong>
             </div>
             <div className="actions">
+              {canExport && exportConfig?.onExportExcel && (
+                <button
+                  type="button"
+                  className="btn xs nav-export"
+                  disabled={!!exportBusy}
+                  onClick={() => handleScreenExport('xlsx')}
+                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
+                >
+                  {exportBusy === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
+                </button>
+              )}
+              {canExport && exportConfig?.onExportPdf && (
+                <button
+                  type="button"
+                  className="btn xs nav-export-pdf"
+                  disabled={!!exportBusy}
+                  onClick={() => handleScreenExport('pdf')}
+                  title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
+                >
+                  {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
+                </button>
+              )}
               <Link className="btn xs ghost" to="/reports">10 Góc nhìn BI</Link>
               <Link className="btn xs ghost" to="/handover">XML TT78 &amp; PDI</Link>
               <Link className="btn xs ghost" to="/masters/vehicles">Kho VIN</Link>
@@ -413,7 +410,8 @@ function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, to
 export default function App() {
   const [orgVersion, setOrgVersion] = useState(0)
   const [orgState, setOrgState] = useState(null)
-  const [session, setSession] = useState(null)
+  const [session, setSession] = useState({ checked: false, authenticated: false })
+  const [ssoError, setSsoError] = useState(() => new URLSearchParams(window.location.search).get('sso_error') || '')
   const [toast, setToast] = useState(null)
 
   const notify = (ok, text) => {
@@ -429,14 +427,16 @@ export default function App() {
   }
 
   const refreshSession = () => {
-    api.authSession().then(r => setSession(r.data)).catch(() => {})
+    api.authSession()
+      .then(r => setSession({ ...(r.data || {}), checked: true }))
+      .catch(() => setSession(prev => ({ ...prev, authenticated: false, checked: true })))
   }
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search)
     const ssoErr = sp.get('sso_error')
     if (ssoErr) {
-      notify(false, `Đăng nhập MiniSSO chưa hoàn tất (${ssoErr}).`)
+      setSsoError(ssoErr)
       sp.delete('sso_error')
       const qs = sp.toString()
       window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`)
@@ -448,15 +448,20 @@ export default function App() {
   const onOrgChanged = () => setOrgVersion(v => v + 1)
 
   const handleStartSsoLogin = (url) => {
-    window.location.href = url || `/api/auth/sso/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    window.location.assign(url || `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)
   }
+
+  useEffect(() => {
+    if (session.checked && !session.authenticated && !ssoError) handleStartSsoLogin()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.checked, session.authenticated, ssoError])
 
   const handleLogout = async () => {
     try {
       const res = await api.authLogout()
       setSession(prev => prev ? { ...prev, authenticated: false, name: null, email: null, roles: [] } : null)
       if (res.data?.ssoLogoutUrl) {
-        window.location.href = res.data.ssoLogoutUrl
+        window.location.assign(res.data.ssoLogoutUrl)
         return
       }
       refreshSession()
@@ -464,6 +469,31 @@ export default function App() {
     } catch (e) {
       notify(false, e.message)
     }
+  }
+
+  const fullPage = { minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 16 }
+
+  if (!session.checked || (!session.authenticated && !ssoError)) {
+    return (
+      <div style={fullPage}>
+        <div style={{ textAlign: 'center', fontSize: 15, fontWeight: 600 }}>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    )
+  }
+
+  if (!session.authenticated) {
+    return (
+      <div style={fullPage}>
+        <div style={{ background: '#fff', color: '#0f172a', borderRadius: 14, padding: '28px 26px', maxWidth: 380, width: '100%', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.35)' }}>
+          <h2 style={{ marginBottom: 6 }}>MiniShowroom</h2>
+          <p className="muted" style={{ margin: '0 0 16px' }}>Đăng nhập MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.</p>
+          <button type="button" className="btn" style={{ width: '100%', marginBottom: 12 }} onClick={() => handleStartSsoLogin()}>
+            Đăng nhập tập trung qua MiniSSO
+          </button>
+          <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -476,7 +506,6 @@ export default function App() {
               orgState={orgState}
               onOrgChanged={onOrgChanged}
               session={session}
-              onStartSsoLogin={handleStartSsoLogin}
               onLogout={handleLogout}
               toast={toast}
               notify={notify}

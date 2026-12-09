@@ -172,7 +172,41 @@ a:hover { text-decoration: underline; }
   transition: width .18s ease, min-width .18s ease;
   z-index: 25;
 }
-.sr-sidebar.collapsed { width: 54px; min-width: 54px; }
+.sr-sidebar { transition: width .18s ease, min-width .18s ease, opacity .18s ease, padding .18s ease; }
+.sr-sidebar.collapsed {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-sidebar-toggle {
+  border: 1px solid rgba(255,255,255,.32);
+  background: rgba(255,255,255,.14);
+  color: #fff;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.sr-nav-group-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  padding-right: 8px;
+  font-family: inherit;
+}
+.sr-nav-group-btn:hover { color: var(--brand); }
 .sr-sidebar-head {
   padding: 10px 12px;
   border-bottom: 1px solid #f1f5f9;
@@ -242,11 +276,6 @@ a:hover { text-decoration: underline; }
   opacity: .55;
   flex-shrink: 0;
 }
-.sr-sidebar.collapsed .sr-sidebar-title,
-.sr-sidebar.collapsed .sr-sidebar-search,
-.sr-sidebar.collapsed .sr-nav-group,
-.sr-sidebar.collapsed .sr-sublink span:last-child { display: none; }
-.sr-sidebar.collapsed .sr-sublink { justify-content: center; padding: 9px; }
 
 .sr-main { flex: 1; min-width: 0; max-width: 100%; display: flex; flex-direction: column; }
 .sr-subbar {
@@ -536,11 +565,13 @@ pre.xml-box {
     box-shadow: 12px 0 32px rgba(15, 23, 42, .22);
   }
   .sr-sidebar.mobile-open { transform: translateX(0); }
-  .sr-sidebar.collapsed .sr-sidebar-title,
-  .sr-sidebar.collapsed .sr-sidebar-search,
-  .sr-sidebar.collapsed .sr-nav-group,
-  .sr-sidebar.collapsed .sr-sublink span:last-child { display: block; }
-  .sr-sidebar.collapsed .sr-sublink { justify-content: flex-start; padding: 7px 9px; }
+  .nav-sidebar-toggle { display: none; }
+  .sr-sidebar.collapsed {
+    border-right: 1px solid var(--line);
+    overflow: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 @media (max-width: 768px) {
