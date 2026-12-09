@@ -9,8 +9,10 @@ using MiniShowroom.Models;
 using MiniShowroom.Services;
 using Serilog;
 using VinaCore.Core;
+using VinaCore.Core.Auth;
 using VinaCore.Core.Copilot;
 
+PdfLayoutWriter.EnsureFontResolver();
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minishowroom");
@@ -70,6 +72,7 @@ builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao x
 
 // SSO chung: tin token MiniSSO (OIDC RS256).
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -78,6 +81,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         ValidateIssuer = true, ValidIssuer = ssoAuthority,
         ValidateAudience = false, ValidateLifetime = true, NameClaimType = "name", RoleClaimType = "role"
+    };
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (string.IsNullOrEmpty(ctx.Token) && ctx.Request.Cookies.TryGetValue("vc_access_token", out var cookieToken))
+                ctx.Token = cookieToken;
+            return Task.CompletedTask;
+        }
     };
 });
 builder.Services.AddAuthorization();
@@ -141,7 +153,7 @@ FleetObs.ReportLicense(ssoAuthority, "minishowroom");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// SSO chung: endpoint xác thực bằng token MiniSSO.
+// SSO chung: endpoint xác thực bằng token MiniSSO & OAuth2/PKCE.
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
     app = "minishowroom",
@@ -149,6 +161,12 @@ app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
     email = u.FindFirst("email")?.Value, tenant = u.FindFirst("tenant")?.Value,
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
+
+app.MapVinaSsoAuthEndpoints(o =>
+{
+    o.Authority = ssoAuthority;
+    o.LegacyPasswordClientSecret = ssoClientSecret;
+});
 
 app.Use(async (ctx, next) =>
 {

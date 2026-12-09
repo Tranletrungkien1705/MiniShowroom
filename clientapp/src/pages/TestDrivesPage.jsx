@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, fmtDateTime, TD_STATUSES } from '../api'
 import { Badge, ConfirmModal, Flash, Pagination } from '../components/Common'
 import { TestDriveFormModal } from './LeadDetailPage'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function TestDrivesPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -42,6 +43,21 @@ export default function TestDrivesPage({ orgVersion, notify }) {
     api.leads(null, '', null).then(r => setLeads(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
   }, [orgVersion])
 
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh sách Lịch Lái thử Toàn Showroom',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} lịch hẹn`,
+      columns: ['Mã KH', 'Khách hàng', 'SĐT', 'Mẫu xe', 'Thời gian hẹn', 'GPLX', 'NV Phụ trách', 'Trạng thái'],
+      rows: rows.map(t => [t.leadCode, t.leadName, t.leadPhone, t.modelName, fmtDateTime(t.scheduledAt), t.driverLicenseNo || '—', t.salesPerson || '—', t.statusText])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-LichLaiThu-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-LichLaiThu-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
+
   const setTdStatus = async (id, st) => {
     try {
       await api.setTdStatus(id, st)
@@ -79,8 +95,6 @@ export default function TestDrivesPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 200 }} placeholder="Tìm khách / SĐT / xe…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => setModalTd({})}>+ Đặt lịch lái thử</button>
       </div>
 

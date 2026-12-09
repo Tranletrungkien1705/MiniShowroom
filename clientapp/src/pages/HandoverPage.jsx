@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal } from '../components/Common'
 import CrossAppDiagram from '../components/CrossAppDiagram'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function HandoverPage({ orgVersion, notify }) {
   const [pipeline, setPipeline] = useState([])
@@ -39,6 +40,34 @@ export default function HandoverPage({ orgVersion, notify }) {
     loadPipeline()
     api.mastersList('accessories', { page: 1, pageSize: 30 }).then(r => setAccessories(r.data?.items || [])).catch(() => {})
   }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    if (hc) {
+      const payload = {
+        title: `Biên bản Kiểm tra PDI & Bàn giao xe ${hc.deal.code}`,
+        subtitle: `Khách hàng: ${hc.deal.buyerName} · Xe: ${hc.deal.modelName} · VIN: ${hc.deal.vin || 'Chưa gán'} · PDI ${hc.pdiPassedCount}/${hc.pdiTotalCount}`,
+        columns: ['Mã hạng mục', 'Nhóm kiểm tra', 'Nội dung PDI 3S', 'Kết quả', 'Ghi chú KTV'],
+        rows: (hc.pdiItems || []).map(it => [it.code, it.group, it.title, it.checked ? 'Đạt chuẩn 3S' : 'Chưa đạt', it.note || ''])
+      }
+      return {
+        title: payload.title,
+        onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-PDI-${hc.deal.code}-${today}.xlsx` }),
+        onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-PDI-${hc.deal.code}-${today}.pdf` })
+      }
+    }
+    const payload = {
+      title: 'Tiến độ Kiểm tra PDI & Bàn giao xe Showroom',
+      subtitle: `Tổng ${pipeline.length} hồ sơ chờ bàn giao`,
+      columns: ['Mã Deal', 'Khách hàng', 'Mẫu xe', 'Trạng thái', 'PDI Đạt'],
+      rows: pipeline.map(p => [p.dealCode, p.customerName, p.modelName, p.statusText, `${p.pdiPassedCount}/${p.pdiTotalCount}`])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-BanGiaoPDI-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-BanGiaoPDI-${today}.pdf` })
+    }
+  }, [hc, pipeline])
 
   const openSwapVin = async () => {
     if (!hc) return
@@ -121,8 +150,6 @@ export default function HandoverPage({ orgVersion, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Kiểm tra PDI &amp; Bàn giao xe (Handover Checklist)</h1>
         <div className="sp" />
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <select style={{ maxWidth: 320 }} value={selectedDealId || ''} onChange={e => loadDetail(Number(e.target.value))}>
           {pipeline.map(p => (
             <option key={p.dealId} value={p.dealId}>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function ModelsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -26,6 +27,21 @@ export default function ModelsPage({ orgVersion, notify }) {
   }
 
   useEffect(() => { load(page, pageSize) }, [page, pageSize, fuelType, orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh mục Mẫu xe & Giá niêm yết Showroom',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} mẫu xe`,
+      columns: ['Mã xe', 'Tên mẫu xe', 'Phiên bản', 'Phân khúc', 'Nhiên liệu', 'Đời / Chỗ', 'Giá niêm yết (gồm VAT)', 'Giá vốn', 'Trạng thái'],
+      rows: rows.map(m => [m.code, m.name, m.variant || '—', m.segment || '—', m.fuelType || '—', `${m.modelYear || '—'} / ${m.seats || '—'}`, m.listPrice, m.costPrice || 0, m.isActive ? 'Đang bán' : 'Ngừng bán'])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-MauXe-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-MauXe-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
 
   const handleToggle = async (m) => {
     try {
@@ -63,8 +79,6 @@ export default function ModelsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 220 }} placeholder="Tìm mã / tên / phân khúc…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => setModalModel({})}>+ Thêm mẫu xe</button>
       </div>
 

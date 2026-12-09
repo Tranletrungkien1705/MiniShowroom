@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const STATUS_BADGE = {
   Draft: 'secondary', PendingManager: 'warning', PendingDirector: 'danger',
@@ -39,6 +40,21 @@ export default function QuotationsPage({ orgVersion, notify }) {
     api.leads(null, '', null).then(r => setLeads(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {})
     api.models(true).then(r => setModels(r.data || [])).catch(() => {})
   }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh sách Báo giá Lăn bánh & Kiểm soát Chiết khấu',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} báo giá`,
+      columns: ['Số Báo giá', 'Khách hàng', 'SĐT', 'Mẫu xe', 'Giá xe', 'Chiết khấu', 'Tổng lăn bánh', 'Cấp duyệt', 'Trạng thái', 'Hiệu lực'],
+      rows: rows.map(r => [r.quoteNo, r.customerName, r.customerPhone, r.modelName, r.vehicleListPrice, `${r.discountPct}% (${fmtMoney(r.discountAmount)})`, r.rollingEstimateTotal, r.approvalTier, r.approvalStatus, fmtDate(r.validUntil)])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-BaoGiaLanBanh-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-BaoGiaLanBanh-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -96,8 +112,6 @@ export default function QuotationsPage({ orgVersion, notify }) {
         </select>
         <input style={{ maxWidth: 190 }} placeholder="Tìm Số BG, Khách…" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => {
           setForm(f => ({ ...f, leadId: leads[0]?.id || '', modelId: models[0]?.id || '' }))
           setCreateOpen(true)

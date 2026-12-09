@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const LOAN_CSS = {
   CollectingDocs: 'secondary', Submitted: 'info', Appraised: 'primary',
@@ -36,6 +37,21 @@ export default function LoansPage({ orgVersion, notify }) {
   useEffect(() => {
     api.deals(null, '', null).then(r => setDeals(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {})
   }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh sách Hồ sơ Tín dụng & Giải ngân Ngân hàng',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} hồ sơ vay`,
+      columns: ['Mã Hồ sơ', 'Deal', 'Khách hàng', 'Ngân hàng', 'Số tiền vay', 'LTV %', 'Kỳ hạn', 'Lãi suất %', 'Số Bảo lãnh', 'Trạng thái'],
+      rows: rows.map(r => [r.loanNo, r.dealCode, r.customerName, r.bankName, r.loanAmount, `${r.ltvPct}%`, `${r.termMonths}T`, `${r.interestRatePct}%`, r.guaranteeNo || '—', r.status])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-HoSoVayNH-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-HoSoVayNH-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -78,8 +94,6 @@ export default function LoansPage({ orgVersion, notify }) {
         </select>
         <input style={{ maxWidth: 185 }} placeholder="Tìm Mã HS, Deal, KH…" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => { setForm(f => ({ ...f, dealId: deals[0]?.id || '' })); setCreateOpen(true) }}>+ Nộp Hồ sơ Vay</button>
       </div>
 

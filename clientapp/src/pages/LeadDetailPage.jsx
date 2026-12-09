@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, fmtMoney, FUNNEL_STAGES, PAYMETHODS } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal } from '../components/Common'
 import { LeadFormModal } from './LeadsPage'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const CORE_FUNNEL = FUNNEL_STAGES.filter(s => s.id <= 6)
 
@@ -25,6 +26,25 @@ export default function LeadDetailPage({ orgVersion, notify }) {
     api.models(true).then(r => setModels(r.data || []))
     api.calculatorPresets().then(r => setProvinces(r.data?.provinces || []))
   }, [id, orgVersion])
+
+  useVinaPageExport(() => {
+    const lItem = d?.lead
+    const tdRows = (d?.testDrives || []).map(t => ['Lịch lái thử', t.modelName, fmtDateTime(t.scheduledAt), t.statusText, t.driverLicenseNo || '—'])
+    const dlRows = (d?.deals || []).map(dl => ['Thương vụ / Deal', `${dl.code} · ${dl.modelName}`, fmtMoney(dl.totalPayable), dl.statusText, dl.vin || '—'])
+    const profRows = lItem ? [['Hồ sơ khách hàng', `${lItem.code} · ${lItem.name}`, `${lItem.phone} · ${lItem.provinceCode || 'HN'}`, lItem.funnelText || lItem.stageText, lItem.salesPerson || '—']] : []
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: lItem ? `Hồ sơ Chi tiết Khách hàng ${lItem.code} — ${lItem.name}` : 'Hồ sơ Chi tiết Khách hàng',
+      subtitle: lItem ? `SĐT: ${lItem.phone} · Xe quan tâm: ${lItem.modelName || '—'} · Giai đoạn: ${lItem.funnelText || lItem.stageText}` : '',
+      columns: ['Hạng mục', 'Thông tin chi tiết', 'Giá trị / Thời gian', 'Trạng thái', 'Tham chiếu'],
+      rows: [...profRows, ...tdRows, ...dlRows]
+    }
+    return {
+      title: payload.title,
+      onExportExcel: lItem ? () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-KhachHang-${lItem.code}-${today}.xlsx` }) : null,
+      onExportPdf: lItem ? () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-KhachHang-${lItem.code}-${today}.pdf` }) : null
+    }
+  }, [d])
 
   if (!d) return err ? <Flash msg={{ ok: false, text: err }} /> : <p className="muted">Đang tải chi tiết khách hàng…</p>
   const l = d.lead

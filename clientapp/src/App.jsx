@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
-import { Flash, Toast } from './components/Common'
+import { Flash, Modal, Toast } from './components/Common'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
+import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext.jsx'
 import DashboardPage from './pages/DashboardPage'
 import LeadsPage from './pages/LeadsPage'
 import LeadDetailPage from './pages/LeadDetailPage'
@@ -61,38 +62,44 @@ const NAV_ITEMS = [
   { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4 }
 ]
 
-const TOP_TABS = [
-  { path: '/', label: '1. Tiếp khách & BG (B1–B2)' },
-  { path: '/vin-hold-approvals', label: '2. Giữ VIN & PDI (B3–B5)' },
-  { path: '/plate-registration', label: '3. Biển số & BI (B6–B7)' },
-  { path: '/masters/vehicles', label: '4. Master Data (12+)' }
-]
-
-function Layout({ orgState, onOrgChanged, toast, notify }) {
-  const [busyXlsx, setBusyXlsx] = useState(false)
-  const [busyPdf, setBusyPdf] = useState(false)
+function Layout({ orgState, onOrgChanged, session, onStartSsoLogin, onLogout, toast, notify }) {
+  const { exportConfig } = useVinaPageExportContext()
+  const [exportBusy, setExportBusy] = useState('')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [navSearch, setNavSearch] = useState('')
   const [masterExpanded, setMasterExpanded] = useState(false)
   const [err, setErr] = useState('')
+  const [accountOpen, setAccountOpen] = useState(false)
   const [consentOpen, setConsentOpen] = useState(false)
   const [cEmail, setCEmail] = useState('tvbh@showroom.vn')
   const [cName, setCName] = useState('Nhân viên Showroom')
   const [cTier1, setCTier1] = useState(false)
   const [cTier2, setCTier2] = useState(true)
   const [cBusy, setCBusy] = useState(false)
+  const consentBackdropDown = useRef(false)
   const navigate = useNavigate()
   const location = useLocation()
 
   useEffect(() => { setMobileOpen(false) }, [location.pathname])
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') setMobileOpen(false) }
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false)
+        setAccountOpen(false)
+        setConsentOpen(false)
+      }
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const currentItem = NAV_ITEMS.find(n => n.path === location.pathname) || NAV_ITEMS[0]
+  useEffect(() => {
+    if (session?.email) setCEmail(session.email)
+    if (session?.name) setCName(session.name)
+  }, [session?.email, session?.name])
+
+  const currentItem = NAV_ITEMS.find(n => n.path === location.pathname || (n.path === '/leads' && location.pathname.startsWith('/leads/'))) || NAV_ITEMS[0]
 
   const groupedNav = useMemo(() => {
     const kw = navSearch.trim().toLowerCase()
@@ -108,18 +115,23 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
     return groups
   }, [navSearch])
 
-  const handleExportExcel = async () => {
-    setBusyXlsx(true); setErr('')
-    try { await api.exportExcel() }
-    catch (e) { setErr(e.message); notify(false, e.message) }
-    finally { setBusyXlsx(false) }
-  }
-
-  const handleExportPdf = async () => {
-    setBusyPdf(true); setErr('')
-    try { await api.exportPdf() }
-    catch (e) { setErr(e.message); notify(false, e.message) }
-    finally { setBusyPdf(false) }
+  const handleScreenExport = async (kind) => {
+    if (exportBusy) return
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf
+    if (!handler) {
+      notify(false, `Màn hình "${currentItem.label}" đang tải dữ liệu để xuất ${kind.toUpperCase()}.`)
+      return
+    }
+    setExportBusy(kind); setErr('')
+    try {
+      await handler()
+      notify(true, `Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'}: ${exportConfig?.title || currentItem.label}`)
+    } catch (e) {
+      setErr(e.message)
+      notify(false, e.message)
+    } finally {
+      setExportBusy('')
+    }
   }
 
   const handleQuickOrgSwitch = async (apiKey) => {
@@ -130,6 +142,11 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
       onOrgChanged()
     } catch (e) { notify(false, e.message) }
   }
+
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
+  const ssoRegisterUrl = session?.ssoRegisterUrl || `${ssoAuthority}/register`
+  const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
 
   return (
     <div className="sr-shell">
@@ -144,21 +161,11 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
           </Link>
         </div>
 
-        <nav className="nav-links" aria-label="Nhóm nghiệp vụ chính">
-          {TOP_TABS.map(t => (
-            <NavLink key={t.path} to={t.path} className={() => {
-              const p = location.pathname
-              const active =
-                (t.path === '/' && ['/', '/leads', '/test-drives', '/quotations', '/calculator'].some(x => p === x || (x !== '/' && p.startsWith(x)))) ||
-                (t.path === '/vin-hold-approvals' && ['/vin-hold-approvals', '/deals', '/payments', '/handover'].some(x => p.startsWith(x))) ||
-                (t.path === '/plate-registration' && ['/loans', '/plate-registration', '/reports'].some(x => p.startsWith(x))) ||
-                (t.path === '/masters/vehicles' && (p.startsWith('/masters') || p === '/models' || p === '/orgs' || p.startsWith('/system')))
-              return active ? 'active' : ''
-            }}>
-              {t.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div className="sr-top-context">
+          <span className="sr-top-crumb-group">{currentItem.group}</span>
+          <span className="sr-top-crumb-sep">/</span>
+          <span className="sr-top-crumb-title">{currentItem.label}</span>
+        </div>
 
         <div className="nav-right">
           <div className="nav-org">
@@ -168,15 +175,41 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
             </select>
           </div>
           <div className="nav-exports">
-            <button type="button" className="btn sm nav-export" disabled={busyXlsx} onClick={handleExportExcel}>
-              {busyXlsx ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
+            <button
+              type="button"
+              className="btn sm nav-export"
+              disabled={!!exportBusy || !exportConfig?.onExportExcel}
+              onClick={() => handleScreenExport('xlsx')}
+              title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
+            >
+              {exportBusy === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
             </button>
-            <button type="button" className="btn sm nav-export-pdf" disabled={busyPdf} onClick={handleExportPdf}>
-              {busyPdf ? 'Đang tạo PDF…' : 'In / Tải PDF'}
+            <button
+              type="button"
+              className="btn sm nav-export-pdf"
+              disabled={!!exportBusy || !exportConfig?.onExportPdf}
+              onClick={() => handleScreenExport('pdf')}
+              title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
+            >
+              {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
             </button>
-            <button type="button" className="btn sm ghost" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', borderColor: 'rgba(255,255,255,0.28)' }} onClick={() => setConsentOpen(true)}>
-              NĐ 13/2023
-            </button>
+            {session?.authenticated ? (
+              <>
+                <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
+                  {`${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`}
+                </button>
+                <button type="button" className="btn sm nav-sso" onClick={onLogout}>Đăng xuất</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn sm nav-sso" onClick={() => onStartSsoLogin(ssoLoginUrl)}>
+                  Đăng nhập MiniSSO
+                </button>
+                <a className="btn sm nav-sso" href={ssoRegisterUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+                  Đăng ký
+                </a>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -224,6 +257,19 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
               )
             })}
           </div>
+
+          <div className="sr-sidebar-foot">
+            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
+              ← Cổng 39 App
+            </a>
+            <button
+              type="button"
+              className="btn xs ghost"
+              onClick={() => { setMobileOpen(false); setConsentOpen(true) }}
+            >
+              Riêng tư NĐ 13
+            </button>
+          </div>
         </aside>
 
         <div className="sr-main">
@@ -249,8 +295,46 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
 
       <Toast toast={toast} />
 
+      {accountOpen && session?.authenticated && (
+        <Modal title="Tài khoản & Tổ chức (MiniSSO Tập trung)" onClose={() => setAccountOpen(false)}>
+          <dl className="dl" style={{ marginBottom: 14 }}>
+            <dt>Tổ chức (Tenant)</dt><dd><strong>{session.tenant || 'VinaCore'}</strong></dd>
+            <dt>Người dùng</dt><dd>{session.name || '—'}</dd>
+            <dt>Email</dt><dd>{session.email || '—'}</dd>
+            <dt>Vai trò</dt><dd>{(session.roles || []).join(', ') || 'TVBH'}</dd>
+          </dl>
+          <div className="actions" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <a
+                href={`${ssoAuthority}/privacy-consent`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn ghost sm"
+              >
+                Quản trị tài khoản &amp; NĐ 13
+              </a>
+              <button type="button" className="btn gray sm" onClick={() => { setAccountOpen(false); setConsentOpen(true) }}>
+                Cài đặt NĐ 13 tại chỗ
+              </button>
+            </div>
+            <button type="button" className="btn danger sm" onClick={() => { setAccountOpen(false); onLogout() }}>
+              Đăng xuất SSO
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {consentOpen && (
-        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
+        <div
+          className="vc-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={e => { consentBackdropDown.current = e.target === e.currentTarget }}
+          onClick={e => {
+            if (consentBackdropDown.current && e.target === e.currentTarget) setConsentOpen(false)
+            consentBackdropDown.current = false
+          }}
+        >
           <div className="vc-modal" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: 16 }}>Xác nhận Đồng thuận Dữ liệu NĐ 13/2023</h3>
@@ -307,6 +391,7 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
         botName="ShowroomCopilot"
         providerLabel="Gemini 3.5 Flash"
         roleLabel="Lễ tân · TVBH · QL Showroom"
+        ssoLoginUrl={ssoLoginUrl}
         suggestedPrompts={[
           'Kiểm tra xe lái thử và tồn showroom Tucson',
           'Đặt lịch lái thử Accent cho anh Hùng 0903123456 ngày mai',
@@ -328,6 +413,7 @@ function Layout({ orgState, onOrgChanged, toast, notify }) {
 export default function App() {
   const [orgVersion, setOrgVersion] = useState(0)
   const [orgState, setOrgState] = useState(null)
+  const [session, setSession] = useState(null)
   const [toast, setToast] = useState(null)
 
   const notify = (ok, text) => {
@@ -342,43 +428,93 @@ export default function App() {
     }).catch(() => {})
   }
 
+  const refreshSession = () => {
+    api.authSession().then(r => setSession(r.data)).catch(() => {})
+  }
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const ssoErr = sp.get('sso_error')
+    if (ssoErr) {
+      notify(false, `Đăng nhập MiniSSO chưa hoàn tất (${ssoErr}).`)
+      sp.delete('sso_error')
+      const qs = sp.toString()
+      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`)
+    }
+    refreshSession()
+  }, [])
+
   useEffect(() => { refreshOrgs() }, [orgVersion])
   const onOrgChanged = () => setOrgVersion(v => v + 1)
 
+  const handleStartSsoLogin = (url) => {
+    window.location.href = url || `/api/auth/sso/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`
+  }
+
+  const handleLogout = async () => {
+    try {
+      const res = await api.authLogout()
+      setSession(prev => prev ? { ...prev, authenticated: false, name: null, email: null, roles: [] } : null)
+      if (res.data?.ssoLogoutUrl) {
+        window.location.href = res.data.ssoLogoutUrl
+        return
+      }
+      refreshSession()
+      notify(true, 'Đã đăng xuất khỏi MiniShowroom.')
+    } catch (e) {
+      notify(false, e.message)
+    }
+  }
+
   return (
-    <Routes>
-      <Route path="/" element={<Layout orgState={orgState} onOrgChanged={onOrgChanged} toast={toast} notify={notify} />}>
-        <Route index element={<DashboardPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="leads" element={<LeadsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="leads/:id" element={<LeadDetailPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="test-drives" element={<TestDrivesPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="quotations" element={<QuotationsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="vin-hold-approvals" element={<VinHoldAndApprovalsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="deals" element={<DealsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="payments" element={<PaymentsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="reports" element={<ReportsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="orgs" element={<OrgsPage orgVersion={orgVersion} onOrgChanged={onOrgChanged} notify={notify} />} />
+    <VinaPageExportProvider>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <Layout
+              orgState={orgState}
+              onOrgChanged={onOrgChanged}
+              session={session}
+              onStartSsoLogin={handleStartSsoLogin}
+              onLogout={handleLogout}
+              toast={toast}
+              notify={notify}
+            />
+          }
+        >
+          <Route index element={<DashboardPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="leads" element={<LeadsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="leads/:id" element={<LeadDetailPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="test-drives" element={<TestDrivesPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="quotations" element={<QuotationsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="vin-hold-approvals" element={<VinHoldAndApprovalsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="deals" element={<DealsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="payments" element={<PaymentsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="reports" element={<ReportsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="orgs" element={<OrgsPage orgVersion={orgVersion} onOrgChanged={onOrgChanged} notify={notify} />} />
 
-        <Route path="masters/branches" element={<MasterDataPage resource="branches" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/vehicles" element={<MasterDataPage resource="vehicles" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/consultants" element={<MasterDataPage resource="consultants" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/demo-vehicles" element={<MasterDataPage resource="demo-vehicles" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/customers" element={<MasterDataPage resource="customers" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/tax-rules" element={<MasterDataPage resource="tax-rules" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/accessories" element={<MasterDataPage resource="accessories" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/promotions" element={<MasterDataPage resource="promotions" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/banks" element={<MasterDataPage resource="banks" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/reason-codes" element={<MasterDataPage resource="reason-codes" orgVersion={orgVersion} notify={notify} />} />
-        <Route path="masters/trade-ins" element={<MasterDataPage resource="trade-ins" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/branches" element={<MasterDataPage resource="branches" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/vehicles" element={<MasterDataPage resource="vehicles" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/consultants" element={<MasterDataPage resource="consultants" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/demo-vehicles" element={<MasterDataPage resource="demo-vehicles" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/customers" element={<MasterDataPage resource="customers" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/tax-rules" element={<MasterDataPage resource="tax-rules" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/accessories" element={<MasterDataPage resource="accessories" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/promotions" element={<MasterDataPage resource="promotions" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/banks" element={<MasterDataPage resource="banks" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/reason-codes" element={<MasterDataPage resource="reason-codes" orgVersion={orgVersion} notify={notify} />} />
+          <Route path="masters/trade-ins" element={<MasterDataPage resource="trade-ins" orgVersion={orgVersion} notify={notify} />} />
 
-        <Route path="system/integrations" element={<SystemIntegrationsPage orgVersion={orgVersion} notify={notify} />} />
-        <Route path="system/audit" element={<AuditLogsPage orgVersion={orgVersion} notify={notify} />} />
-      </Route>
-    </Routes>
+          <Route path="system/integrations" element={<SystemIntegrationsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="system/audit" element={<AuditLogsPage orgVersion={orgVersion} notify={notify} />} />
+        </Route>
+      </Routes>
+    </VinaPageExportProvider>
   )
 }

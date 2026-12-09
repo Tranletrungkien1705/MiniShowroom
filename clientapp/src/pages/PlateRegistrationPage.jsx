@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function PlateRegistrationPage({ orgVersion, notify }) {
   const [deals, setDeals] = useState([])
@@ -21,6 +22,21 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
   }
 
   useEffect(() => { loadDeals() }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Theo dõi Thanh toán đủ, LPTB & Đăng ký Biển số TT79',
+      subtitle: `Tổng ${deals.length} hồ sơ hiệu lực · Còn nợ: ${deals.filter(d => d.remaining > 0).length} · Chờ biển: ${deals.filter(d => !d.licensePlate).length}`,
+      columns: ['Mã Deal', 'Khách hàng', 'Mẫu xe', 'Số VIN', 'Tổng lăn bánh', 'Còn phải thu', 'LPTB & Phí biển', 'HĐĐT TT78', 'Biển số TT79', 'Trạng thái'],
+      rows: deals.map(d => [d.code, d.buyerName || d.leadName, d.modelName, d.vin || '—', d.totalPayable, d.remaining, (d.registrationFee || 0) + (d.plateFee || 0), d.einvoiceNo || 'Chưa xuất', d.licensePlate || 'Chờ bấm biển', d.statusText])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-BienSoTT79-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-BienSoTT79-${today}.pdf` })
+    }
+  }, [deals])
 
   const openPlate = (d) => {
     setPlateModal(d)
@@ -76,8 +92,6 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
         <div className="sp" />
         <input style={{ maxWidth: 210 }} placeholder="Tìm Deal, Khách, VIN, Biển số…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadDeals()} />
         <button className="btn ghost sm" onClick={loadDeals}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

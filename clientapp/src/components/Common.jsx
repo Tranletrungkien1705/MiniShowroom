@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 
 export function Badge({ text, css }) {
   return <span className={`badge ${css || 'secondary'}`}>{text}</span>
@@ -14,12 +14,22 @@ export function Toast({ toast }) {
 }
 
 export function Modal({ title, onClose, wide = false, children }) {
+  const backdropDown = useRef(false)
   return (
-    <div className="modal-bg" onClick={onClose}>
+    <div
+      className="modal-bg"
+      role="dialog"
+      aria-modal="true"
+      onMouseDown={e => { backdropDown.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (backdropDown.current && e.target === e.currentTarget) onClose?.()
+        backdropDown.current = false
+      }}
+    >
       <div className={`modal ${wide ? 'wide' : ''}`} onClick={e => e.stopPropagation()}>
         <div className="row" style={{ marginBottom: 12 }}>
           <h2 style={{ flex: 1, margin: 0 }}>{title}</h2>
-          <button className="btn gray sm" style={{ flex: 'none' }} onClick={onClose}>Đóng</button>
+          <button type="button" className="btn gray sm" style={{ flex: 'none' }} onClick={onClose}>Đóng</button>
         </div>
         {children}
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
   const [tab, setTab] = useState('vin-hold')
@@ -37,6 +38,35 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
 
   const reservedList = vehicles.filter(v => v.status === 'Reserved')
   const availableList = vehicles.filter(v => v.status === 'InStock' || v.status === 'ReadyForDelivery')
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    if (tab === 'approvals') {
+      const payload = {
+        title: 'Danh sách Báo giá chờ Duyệt Giảm giá Showroom',
+        subtitle: `${quotes.length} báo giá vượt ngưỡng TVBH cần phê duyệt`,
+        columns: ['Số Báo giá', 'Khách hàng', 'SĐT', 'Mẫu xe', 'Giá niêm yết', 'Chiết khấu', 'Tổng lăn bánh', 'Cấp duyệt', 'Trạng thái'],
+        rows: quotes.map(q => [q.quoteNo, q.customerName, q.customerPhone, q.modelName, q.vehicleListPrice, `${q.discountPct}% (${fmtMoney(q.discountAmount)})`, q.rollingEstimateTotal, q.approvalTier, q.approvalStatus])
+      }
+      return {
+        title: payload.title,
+        onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-DuyetGiamGia-${today}.xlsx` }),
+        onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-DuyetGiamGia-${today}.pdf` })
+      }
+    }
+    const vinRows = vehicles.filter(v => v.status !== 'Delivered')
+    const payload = {
+      title: 'Danh sách Giữ chỗ Số khung VIN 48h Showroom',
+      subtitle: `${reservedList.length} VIN đang giữ chỗ · ${availableList.length} VIN sẵn sàng giữ`,
+      columns: ['Số khung VIN', 'Mẫu xe', 'Màu', 'Chi nhánh', 'Khu bãi', 'Ngày về bãi', 'Trạng thái', 'Deal giữ chỗ'],
+      rows: vinRows.map(v => [v.vin, v.modelName, v.exteriorColor, v.branchCode, v.warehouseZone, fmtDate(v.arrivalDate), v.status, v.reservedDealCode || '—'])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-GiuChoVIN48h-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-GiuChoVIN48h-${today}.pdf` })
+    }
+  }, [tab, vehicles, quotes])
 
   const handleHoldSubmit = async (e) => {
     e.preventDefault()
@@ -91,8 +121,6 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
         </div>
         <div className="sp" />
         <button className="btn ghost sm" onClick={loadAll}>Làm mới</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

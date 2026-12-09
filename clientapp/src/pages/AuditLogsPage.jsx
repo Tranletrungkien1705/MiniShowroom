@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime } from '../api'
 import { Badge, Flash, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function AuditLogsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -25,6 +26,21 @@ export default function AuditLogsPage({ orgVersion, notify }) {
 
   useEffect(() => { load(page, pageSize) }, [entityType, page, pageSize, orgVersion])
 
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Nhật ký Kiểm toán & Chuyển trạng thái Showroom',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} bản ghi`,
+      columns: ['Thời gian', 'Đối tượng', 'Mã chứng từ', 'Hành động', 'Từ trạng thái', 'Sang trạng thái', 'Người thực hiện', 'Chi tiết nghiệp vụ'],
+      rows: rows.map(r => [fmtDateTime(r.createdAt), r.entityType, r.entityCode, r.action, r.fromState || '—', r.toState || '—', r.actor, r.detail || '—'])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-NhatKyKiemToan-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-NhatKyKiemToan-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
+
   return (
     <>
       <div className="toolbar">
@@ -43,8 +59,6 @@ export default function AuditLogsPage({ orgVersion, notify }) {
         </select>
         <input style={{ maxWidth: 200 }} placeholder="Tìm mã chứng từ, chi tiết…" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

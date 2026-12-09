@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtDate, FUNNEL_STAGES, SOURCES, STAGES } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function LeadsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -41,6 +42,21 @@ export default function LeadsPage({ orgVersion, notify }) {
     api.calculatorPresets().then(r => setProvinces(r.data?.provinces || []))
   }, [orgVersion])
 
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh sách Khách hàng & Phễu Bán hàng Showroom',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} khách hàng${q ? ` · Lọc "${q}"` : ''}`,
+      columns: ['Mã KH', 'Họ tên', 'SĐT', 'Địa chỉ', 'Nguồn', 'Xe quan tâm', 'Phễu 7 bước', 'NV Tư vấn', 'Ngày tạo'],
+      rows: rows.map(l => [l.code, l.name, l.phone, l.address || '', l.sourceText, l.modelName || '—', l.funnelText || l.stageText, l.salesPerson || '—', fmtDate(l.createdAt)])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-KhachHang-Leads-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-KhachHang-Leads-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total, q])
+
   const handleDelete = async () => {
     if (!deleteTarget) return
     try {
@@ -70,8 +86,6 @@ export default function LeadsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 210 }} placeholder="Tìm tên / SĐT / mã / Sale…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => setModalLead({})}>+ Thêm khách</button>
       </div>
 

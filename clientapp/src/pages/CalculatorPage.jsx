@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney } from '../api'
 import { Badge, Field, Flash } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function CalculatorPage({ orgVersion, notify }) {
   const [presets, setPresets] = useState(null)
@@ -105,6 +106,12 @@ export default function CalculatorPage({ orgVersion, notify }) {
     termMonths: form.termMonths
   })
 
+  useVinaPageExport(() => ({
+    title: 'Dự toán Lăn bánh VN 2026 & Lịch trả nợ Trả góp Ngân hàng',
+    onExportExcel: presets ? () => api.exportCalculatorExcel(exportParams()) : null,
+    onExportPdf: presets ? () => api.exportCalculatorPdf(exportParams()) : null
+  }), [presets, form])
+
   if (!presets) return <p className="muted">Đang tải cấu hình thuế &amp; ngân hàng VN 2026…</p>
 
   const activeRows = sim ? (tab === 'reducing' ? sim.reducingSchedule : sim.annuitySchedule) : []
@@ -114,12 +121,6 @@ export default function CalculatorPage({ orgVersion, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Dự toán Lăn bánh VN 2026 &amp; Tính Trả góp Ngân hàng</h1>
         <div className="sp" />
-        <button className="btn teal sm" onClick={() => api.exportCalculatorExcel(exportParams()).catch(e => notify(false, e.message))}>
-          Xuất Lịch trả nợ (.xlsx)
-        </button>
-        <button className="btn blue sm" onClick={() => api.exportCalculatorPdf(exportParams()).catch(e => notify(false, e.message))}>
-          In Bảng tính Trả góp (.pdf)
-        </button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

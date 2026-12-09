@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const CONFIGS = {
   branches: {
@@ -289,6 +290,12 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
   useEffect(() => { setPage(1); setQ(''); load(1, pageSize) }, [resource, orgVersion])
   useEffect(() => { load(page, pageSize) }, [page, pageSize])
 
+  useVinaPageExport(() => ({
+    title: cfg.title,
+    onExportExcel: () => api.exportMasterExcel(resource, q),
+    onExportPdf: () => api.exportMasterPdf(resource, q)
+  }), [resource, q, cfg.title])
+
   const handleSave = async (payload) => {
     try {
       if (modalRow?.id) {
@@ -324,12 +331,6 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
         <input style={{ maxWidth: 210 }} placeholder="Tìm nhanh danh mục…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportMasterExcel(resource, q).catch(e => notify(false, e.message))}>
-          Xuất Excel (.xlsx)
-        </button>
-        <button className="btn blue sm" onClick={() => api.exportMasterPdf(resource, q).catch(e => notify(false, e.message))}>
-          In / Tải PDF
-        </button>
         <button className="btn sm" onClick={() => setModalRow({})}>+ Thêm mới</button>
       </div>
 

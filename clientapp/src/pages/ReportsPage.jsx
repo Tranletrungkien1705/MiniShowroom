@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Badge, Flash } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const TABS = [
   { id: 'funnel', label: '1. Phễu 7 tầng' },
@@ -34,6 +35,81 @@ export default function ReportsPage({ orgVersion, notify }) {
   useEffect(() => { load() }, [orgVersion])
 
   const exportParams = { from, to, salesPerson }
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    if (!bi) return { title: 'Báo cáo Enterprise BI', onExportExcel: null, onExportPdf: null }
+    const funnel = bi.baseFunnel
+    const tableByTab = {
+      funnel: {
+        title: 'BI 1. Phễu Chuyển đổi 7 Giai đoạn Showroom',
+        subtitle: `Win Rate: ${funnel.winRatePct}% · Giao xe: ${funnel.deliveredCount}/${funnel.totalLeads} · Chu kỳ TB: ${funnel.avgCycleDays} ngày`,
+        columns: ['Giai đoạn phễu', 'Hiện tại', 'Lũy kế đạt bước', 'CR bước trước (%)', 'CR từ đầu phễu (%)'],
+        rows: (funnel.stages || []).map(s => [s.stageName, s.exactCount, s.reachedCount, `${s.conversionFromPrevPct}%`, `${s.conversionFromTopPct}%`])
+      },
+      margin: {
+        title: 'BI 2. Doanh thu thuần, Rò rỉ Chiết khấu & Biên lãi theo Mẫu xe',
+        subtitle: `Doanh thu: ${fmtMoney(funnel.totalGrossRevenue)} · Rò rỉ CK: ${funnel.discountLeakagePct}% · Lãi gộp: ${fmtMoney(funnel.estimatedGrossMargin)}`,
+        columns: ['Mã xe', 'Mẫu xe', 'Báo giá', 'Đã cọc', 'Đã giao', 'Giá niêm yết', 'Chiết khấu', '% CK', 'Doanh thu thuần', 'Lãi gộp'],
+        rows: (funnel.modelMetrics || []).map(m => [m.modelCode, m.modelName, m.unitsQuoted, m.unitsDeposited, m.unitsDelivered, m.listValue, m.totalDiscount, `${m.discountLeakagePct}%`, m.netRevenue, m.estimatedMargin])
+      },
+      consultants: {
+        title: 'BI 3. Bảng xếp hạng Tư vấn Bán hàng (TVBH Leaderboard)',
+        subtitle: `Hiệu suất bán hàng theo chi nhánh & chỉ tiêu tháng`,
+        columns: ['Mã NV', 'Họ tên TVBH', 'Chi nhánh', 'Chỉ tiêu', 'Lead', 'Lái thử', 'Đã giao', '% Đạt KPI', '% CK TB', 'Doanh thu'],
+        rows: (bi.consultantLeaderboard || []).map(c => [c.staffCode, c.fullName, c.branchCode, c.targetUnits, c.activeLeads, c.testDrivesDone, c.deliveredUnits, `${c.attainmentPct}%`, `${c.avgDiscountPct}%`, c.revenue])
+      },
+      'source-roi': {
+        title: 'BI 4. Hiệu quả Nguồn Lead & ROI Kênh Marketing',
+        subtitle: `Phân tích hiệu quả chuyển đổi từng kênh tiếp nhận khách hàng`,
+        columns: ['Nguồn Lead', 'Số Lead', 'Lái thử', 'Thương vụ', 'Đã giao', 'Tỷ lệ chốt (%)', 'Doanh thu', 'Chiết khấu'],
+        rows: (funnel.sourceRoi || []).map(s => [s.sourceName, s.leadsCount, s.testDrivesCount, s.dealsCount, s.deliveredCount, `${s.conversionRatePct}%`, s.totalRevenue, s.totalDiscount])
+      },
+      'vin-aging': {
+        title: 'BI 5. Tuổi Tồn kho Xe thực tế theo Số VIN (Inventory Aging)',
+        subtitle: `Tuổi kho bình quân: ${bi.avgInventoryDays} ngày · Giá trị tồn kho: ${fmtMoney(bi.totalInventoryValue)}`,
+        columns: ['Số VIN', 'Mẫu xe', 'Chi nhánh', 'Màu sắc', 'Trạng thái', 'Tuổi kho (ngày)', 'Nhóm tuổi', 'Giá vốn'],
+        rows: (bi.stockAgingRows || []).map(u => [u.vin, u.modelName, u.branchCode, u.exteriorColor, u.status, u.ageDays, u.bucket, u.costPrice])
+      },
+      'loans-ar': {
+        title: 'BI 6. Công nợ Phải thu (AR) & Hồ sơ Tín dụng Ngân hàng',
+        subtitle: `Đã giải ngân NH: ${fmtMoney(bi.totalDisbursedLoans)} · Công nợ AR: ${fmtMoney(bi.totalReceivable)}`,
+        columns: ['Trạng thái Hồ sơ vay NH', 'Số hồ sơ', 'Tổng giá trị vay (VNĐ)'],
+        rows: (bi.loanPipelineByStatus || []).map(l => [l.status, l.count, l.amount])
+      },
+      'test-drives': {
+        title: 'BI 7. Hiệu suất Đội xe Lái thử (Demo Fleet & CSAT)',
+        subtitle: `Tần suất vận hành đội xe lái thử & điểm hài lòng khách hàng`,
+        columns: ['Mã xe Demo', 'Biển số', 'Mẫu xe', 'Chi nhánh', 'ODO (km)', 'Lượt đặt', 'Hoàn thành', 'CSAT TB'],
+        rows: (bi.testDriveUtilization || []).map(d => [d.vehicleCode, d.plateNo, d.modelName, d.branchCode, d.currentOdo || 0, d.bookingsCount, d.doneCount, `${d.avgCsat}/5`])
+      },
+      pareto: {
+        title: 'BI 8. Phân tích Pareto Nguyên nhân Mất khách & Hủy Hợp đồng',
+        subtitle: `Thống kê lý do đóng hồ sơ để tối ưu tỷ lệ chốt Deal`,
+        columns: ['Phân loại', 'Lý do chi tiết', 'Số vụ', 'Tỷ trọng (%)'],
+        rows: (bi.lostAndCancelPareto || []).map(p => [p.category, p.reason, p.count, `${p.sharePct}%`])
+      },
+      'tax-ledger': {
+        title: 'BI 9. Sổ cái Thuế GTGT, LPTB, Biển số & Hóa đơn ĐT TT78',
+        subtitle: `Tổng thuế GTGT + LPTB: ${fmtMoney((bi.totalVatLedger || 0) + (bi.totalLptbLedger || 0))}`,
+        columns: ['Mã Deal', 'Khách hàng', 'Mẫu xe', 'Tỉnh ĐK', 'Chưa VAT', 'VAT 10%', 'LPTB', 'Phí biển số', 'HĐĐT TT78'],
+        rows: (bi.taxLedger || []).map(t => [t.dealCode, t.customerName, t.modelName, t.provinceCode, t.taxableBase, t.vatAmount, t.registrationFee, t.plateFee, t.einvoiceNo || 'Chưa xuất'])
+      },
+      outbox: {
+        title: 'BI 10. Tiến độ Bàn giao PDI & Trạng thái Fleet Connectors',
+        subtitle: `Outbox Sent: ${bi.outboxSentCount} · Failed: ${bi.outboxFailedCount}`,
+        columns: ['Mã Deal', 'Khách hàng', 'Mẫu xe', 'VIN', 'Trạng thái', 'PDI', 'Sẵn sàng giao', 'Điều kiện còn thiếu'],
+        rows: (funnel.deliveryPipeline || []).map(p => [p.dealCode, p.customerName, p.modelName, p.vin || '—', p.statusText, `${p.pdiPassedCount}/${p.pdiTotalCount}`, p.isReadyForHandover ? 'Đủ điều kiện' : 'Chưa đủ', (p.blockingReasons || []).join('; ')])
+      }
+    }
+    const spec = tableByTab[tab] || tableByTab.funnel
+    return {
+      title: spec.title,
+      onExportExcel: () => api.exportTableExcel({ ...spec, fileName: `MiniShowroom-BI-${tab}-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...spec, fileName: `MiniShowroom-BI-${tab}-${today}.pdf` })
+    }
+  }, [bi, tab, from, to, salesPerson])
+
   if (!bi) return err ? <Flash msg={{ ok: false, text: err }} /> : <p className="muted">Đang tổng hợp Báo cáo Enterprise BI (10 góc nhìn)…</p>
 
   const data = bi.baseFunnel
@@ -52,12 +128,6 @@ export default function ReportsPage({ orgVersion, notify }) {
         <input type="date" style={{ maxWidth: 145 }} value={to} onChange={e => setTo(e.target.value)} title="Đến ngày" />
         <input style={{ maxWidth: 145 }} placeholder="Lọc NV Sale…" value={salesPerson} onChange={e => setSalesPerson(e.target.value)} />
         <button className="btn ghost sm" onClick={load}>Áp dụng</button>
-        <button className="btn teal sm" onClick={() => api.exportEnterpriseBiExcel(exportParams).catch(e => notify(false, e.message))}>
-          Xuất BI Excel (.xlsx)
-        </button>
-        <button className="btn blue sm" onClick={() => api.exportEnterpriseBiPdf(exportParams).catch(e => notify(false, e.message))}>
-          In Báo cáo BI (.pdf)
-        </button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

@@ -116,8 +116,16 @@ public sealed class PdfLayoutWriter : IDisposable
         lock (FontLock)
         {
             if (_fontResolverInitialized) return;
-            if (GlobalFontSettings.FontResolver is not MiniShowroomFontResolver)
+            try
+            {
+                // In PdfSharpCore 1.3.65+, merely reading GlobalFontSettings.FontResolver lazy-inits a default resolver
+                // and throws InvalidOperationException on subsequent assignment. Assign directly inside try/catch.
                 GlobalFontSettings.FontResolver = new MiniShowroomFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // FontResolver was already initialized earlier in the process.
+            }
             _fontResolverInitialized = true;
         }
     }

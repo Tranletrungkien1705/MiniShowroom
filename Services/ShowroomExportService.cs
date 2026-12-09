@@ -1,10 +1,18 @@
 using System.Globalization;
+using System.Text.Json;
 using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniShowroom.Data;
 using MiniShowroom.Models;
 
 namespace MiniShowroom.Services;
+
+public sealed record ShowroomExportTableRequest(
+    string Title,
+    string Subtitle,
+    List<string> Columns,
+    List<List<object?>> Rows,
+    string? FileName = null);
 
 public interface IShowroomExportService
 {
@@ -20,6 +28,8 @@ public interface IShowroomExportService
     Task<(byte[] Bytes, string FileName)?> BuildMasterPdfAsync(string resource, string? q = null, CancellationToken ct = default);
     Task<byte[]> BuildEnterpriseBiWorkbookAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default);
     Task<byte[]> BuildEnterpriseBiPdfAsync(DateTime? from = null, DateTime? to = null, string? salesPerson = null, CancellationToken ct = default);
+    byte[] BuildTableWorkbook(ShowroomExportTableRequest req);
+    byte[] BuildTablePdf(ShowroomExportTableRequest req);
 }
 
 public sealed class ShowroomExportService(
@@ -935,5 +945,99 @@ public sealed class ShowroomExportService(
     {
         var chars = raw.Trim().Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-').ToArray();
         return chars.Length > 0 ? new string(chars) : "export";
+    }
+
+    public byte[] BuildTableWorkbook(ShowroomExportTableRequest req)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("DuLieu_ManHinh");
+        var headers = req.Columns.ToArray();
+        WriteHeaderRow(ws, headers);
+        var rows = req.Rows ?? [];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            for (int c = 0; c < headers.Length; c++)
+            {
+                var raw = c < row.Count ? row[c] : null;
+                var cell = ws.Cell(r + 2, c + 1);
+                if (raw is JsonElement je)
+                {
+                    if (je.ValueKind == JsonValueKind.Number && je.TryGetDecimal(out var dec)) SetMoneyCell(cell, dec);
+                    else cell.Value = FormatTableCell(raw);
+                }
+                else if (raw is decimal d) SetMoneyCell(cell, d);
+                else if (raw is double dbVal) SetMoneyCell(cell, (decimal)dbVal);
+                else if (raw is int iv) cell.Value = iv;
+                else if (raw is long lv) cell.Value = lv;
+                else cell.Value = FormatTableCell(raw);
+            }
+        }
+        var widths = new double[headers.Length];
+        for (int c = 0; c < headers.Length; c++)
+        {
+            int maxLen = headers[c].Length;
+            for (int r = 0; r < Math.Min(rows.Count, 100); r++)
+            {
+                if (c < rows[r].Count)
+                    maxLen = Math.Max(maxLen, FormatTableCell(rows[r][c]).Length);
+            }
+            widths[c] = Math.Clamp(maxLen + 5, 13, 44);
+        }
+        SetColumnWidths(ws, widths);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public byte[] BuildTablePdf(ShowroomExportTableRequest req)
+    {
+        var headers = req.Columns;
+        var rows = (req.Rows ?? [])
+            .Select(r => (IReadOnlyList<string>)Enumerable.Range(0, headers.Count)
+                .Select(i => i < r.Count ? FormatTableCell(r[i]) : "")
+                .ToList())
+            .ToList();
+
+        var weights = new float[headers.Count];
+        for (int c = 0; c < headers.Count; c++)
+        {
+            int maxLen = headers[c].Length;
+            for (int r = 0; r < Math.Min(rows.Count, 40); r++)
+                maxLen = Math.Max(maxLen, rows[r][c].Length);
+            weights[c] = Math.Clamp(maxLen / 6f, 0.7f, 2.8f);
+        }
+
+        var upperTitle = (string.IsNullOrWhiteSpace(req.Title) ? "BÁO CÁO SHOWROOM 3S" : req.Title).ToUpper(ViCulture);
+        using var pdf = new PdfLayoutWriter(
+            "MINISHOWROOM ENTERPRISE · DỮ LIỆU MÀN HÌNH CHUYÊN BIỆT",
+            upperTitle,
+            string.IsNullOrWhiteSpace(req.Subtitle) ? $"Tổng số bản ghi: {rows.Count}" : req.Subtitle,
+            [$"Số bản ghi: {rows.Count}", $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}"],
+            $"MiniShowroom Enterprise — {req.Title}",
+            landscape: headers.Count >= 6);
+
+        pdf.AddTable(headers, weights, rows);
+        return pdf.Build();
+    }
+
+    private static string FormatTableCell(object? raw)
+    {
+        if (raw is null) return "";
+        if (raw is JsonElement je)
+        {
+            return je.ValueKind switch
+            {
+                JsonValueKind.Null or JsonValueKind.Undefined => "",
+                JsonValueKind.String => je.GetString() ?? "",
+                JsonValueKind.Number => je.TryGetInt64(out var l)
+                    ? l.ToString("N0", ViCulture)
+                    : je.TryGetDecimal(out var dec) ? dec.ToString("N0", ViCulture) : je.ToString(),
+                JsonValueKind.True => "Có",
+                JsonValueKind.False => "Không",
+                _ => je.ToString()
+            };
+        }
+        return Convert.ToString(raw, ViCulture) ?? "";
     }
 }

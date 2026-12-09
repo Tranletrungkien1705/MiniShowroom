@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function PaymentsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -30,6 +31,21 @@ export default function PaymentsPage({ orgVersion, notify }) {
   useEffect(() => {
     api.deals(null, '', null).then(r => setDeals(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {})
   }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Sổ Phiếu thu Đặt cọc & Đối soát VietQR Ngân hàng',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} phiếu thu`,
+      columns: ['Số Phiếu', 'Mã Deal', 'Khách hàng', 'Loại phiếu', 'Phương thức', 'Mã tham chiếu', 'Số tiền', 'Đối soát', 'Thời gian'],
+      rows: rows.map(r => [r.receiptNo, r.dealCode, r.customerName, r.receiptType, r.paymentMethod, r.bankRefNo || '—', r.amount, r.verificationStatus, fmtDateTime(r.createdAt)])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-PhieuThu-VietQR-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-PhieuThu-VietQR-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -70,8 +86,6 @@ export default function PaymentsPage({ orgVersion, notify }) {
         </select>
         <input style={{ maxWidth: 190 }} placeholder="Tìm số phiếu, Deal, KH…" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn sm" onClick={() => { setForm(f => ({ ...f, dealId: deals[0]?.id || '' })); setCreateOpen(true) }}>+ Lập Phiếu thu</button>
       </div>
 

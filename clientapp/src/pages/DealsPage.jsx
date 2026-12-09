@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, DEAL_STATUSES, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
 import { DealFormModal } from './LeadDetailPage'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function DealsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -38,6 +39,21 @@ export default function DealsPage({ orgVersion, notify }) {
     if (p.get('open')) setOpenId(Number(p.get('open')))
   }, [orgVersion])
 
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Danh sách Thương vụ & Hợp đồng Bán xe (Deals)',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} thương vụ`,
+      columns: ['Mã Deal', 'Khách hàng', 'Mẫu xe', 'Tổng lăn bánh', 'Còn phải thu', 'Số VIN', 'Trạng thái'],
+      rows: rows.map(d => [d.code, d.buyerName || d.leadName, d.modelName, d.totalPayable, d.remaining, d.vin || '—', d.statusText])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-ThuongVu-Deals-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-ThuongVu-Deals-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
+
   const printDeal = async (e, d) => {
     e.stopPropagation()
     try { await api.exportDealProposalPdf(d.id, d.code) }
@@ -69,8 +85,6 @@ export default function DealsPage({ orgVersion, notify }) {
         <input style={{ maxWidth: 210 }} placeholder="Tìm mã Deal / khách / VIN…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}>Tìm</button>
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

@@ -59,6 +59,40 @@ async function downloadBlob(path, fallbackFilename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+async function downloadPostBlob(path, payload, fallbackFilename) {
+  const res = await fetch(base + path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(payload)
+  })
+  if (!res.ok) {
+    let message = `Lỗi ${res.status}`
+    try {
+      const text = await res.text()
+      const data = text ? JSON.parse(text) : null
+      if (data?.error) message = data.error
+    } catch { /* ignore non-json error */ }
+    throw new Error(message)
+  }
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') || ''
+  const utf8Match = cd.match(/filename\*=UTF-8''([^;]+)/i)
+  const plainMatch = cd.match(/filename="?([^";]+)"?/i)
+  const filename = utf8Match
+    ? decodeURIComponent(utf8Match[1])
+    : (plainMatch ? plainMatch[1] : fallbackFilename)
+
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function buildQuery(params) {
   const sp = new URLSearchParams()
   Object.entries(params || {}).forEach(([k, v]) => {
@@ -174,9 +208,15 @@ export const api = {
   calculatorPresets: () => req('/calculator/presets'),
   simulateLoan: (b) => req('/calculator/simulate', { method: 'POST', body: b }),
 
+  // Auth / MiniSSO Session
+  authSession: () => req('/api/auth/session'),
+  authLogout: () => req('/api/auth/logout', { method: 'POST' }),
+
   // Exports
   exportExcel: () => downloadBlob('/export/showroom.xlsx', 'MiniShowroom-DuLieu.xlsx'),
   exportPdf: () => downloadBlob('/export/showroom.pdf', 'MiniShowroom-BaoCao.pdf'),
+  exportTableExcel: (payload) => downloadPostBlob('/export/table.xlsx', payload, payload?.fileName || 'MiniShowroom-DuLieu.xlsx'),
+  exportTablePdf: (payload) => downloadPostBlob('/export/table.pdf', payload, payload?.fileName || 'MiniShowroom-BaoCao.pdf'),
   exportModelQuotePdf: (id, code) => downloadBlob(`/export/models/${id}/quote.pdf`, `bao-gia-lan-banh-${code || id}.pdf`),
   exportDealProposalPdf: (id, code) => downloadBlob(`/export/deals/${id}/proposal.pdf`, `phieu-chot-deal-${code || id}.pdf`),
   exportConversionFunnelExcel: (params) => downloadBlob(`/export/conversion-funnel.xlsx${buildQuery(params)}`, 'MiniShowroom-BaoCaoBI.xlsx'),

@@ -101,4 +101,31 @@ public class ExportController(IShowroomExportService exportSvc) : ControllerBase
         var bytes = await exportSvc.BuildEnterpriseBiPdfAsync(from, to, salesPerson, ct);
         return File(bytes, PdfMime, $"MiniShowroom-EnterpriseBI-{DateTime.Now:yyyyMMdd}.pdf");
     }
+
+    [HttpPost("table.xlsx")]
+    public IActionResult ExportTableExcel([FromBody] ShowroomExportTableRequest req)
+    {
+        if (req.Columns is null || req.Columns.Count == 0)
+            return BadRequest(new { error = "Cần danh sách Columns." });
+        var bytes = exportSvc.BuildTableWorkbook(req);
+        var name = SanitizeDownloadName(req.FileName, $"MiniShowroom-DuLieu-{DateTime.Now:yyyyMMdd}.xlsx");
+        return File(bytes, ExcelMime, name);
+    }
+
+    [HttpPost("table.pdf")]
+    public IActionResult ExportTablePdf([FromBody] ShowroomExportTableRequest req)
+    {
+        if (req.Columns is null || req.Columns.Count == 0)
+            return BadRequest(new { error = "Cần danh sách Columns." });
+        var bytes = exportSvc.BuildTablePdf(req);
+        var name = SanitizeDownloadName(req.FileName, $"MiniShowroom-BaoCao-{DateTime.Now:yyyyMMdd}.pdf");
+        return File(bytes, PdfMime, name);
+    }
+
+    private static string SanitizeDownloadName(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        var clean = new string(raw.Trim().Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '-').ToArray());
+        return string.IsNullOrWhiteSpace(clean) ? fallback : clean;
+    }
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime } from '../api'
 import { Badge, Flash, Pagination } from '../components/Common'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function SystemIntegrationsPage({ orgVersion, notify }) {
   const [rows, setRows] = useState([])
@@ -24,6 +25,21 @@ export default function SystemIntegrationsPage({ orgVersion, notify }) {
 
   useEffect(() => { load(page, pageSize) }, [status, page, pageSize, orgVersion])
 
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const payload = {
+      title: 'Nhật ký Outbox Tích hợp Hệ sinh thái Fleet',
+      subtitle: `Trang ${page}/${totalPages} · Tổng ${total} sự kiện`,
+      columns: ['Mã Event', 'Deal', 'Dịch vụ đích', 'Endpoint', 'Nội dung', 'Trạng thái', 'HTTP / Kết quả', 'Retry', 'Thời gian'],
+      rows: rows.map(r => [r.eventNo, r.dealCode, r.targetService, r.endpoint || '—', r.payloadSummary, r.status, r.httpStatus ? `HTTP ${r.httpStatus} · ${r.responseSummary || ''}` : (r.responseSummary || '—'), r.retryCount, fmtDateTime(r.sentAt || r.createdAt)])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-OutboxFleet-${today}.xlsx` }),
+      onExportPdf: () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-OutboxFleet-${today}.pdf` })
+    }
+  }, [rows, page, totalPages, total])
+
   const retry = async (id) => {
     try {
       const r = await api.retryOutbox(id)
@@ -46,8 +62,6 @@ export default function SystemIntegrationsPage({ orgVersion, notify }) {
           <option value="Failed">Failed (Lỗi / Cần Retry)</option>
           <option value="Pending">Pending</option>
         </select>
-        <button className="btn teal sm" onClick={() => api.exportEnterpriseBiExcel({}).catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportEnterpriseBiPdf({}).catch(e => notify(false, e.message))}>In / Tải PDF</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}

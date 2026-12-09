@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime } from '../api'
 import { Badge, Field, Flash } from '../components/Common'
 import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
   const [data, setData] = useState(null)
@@ -14,6 +15,22 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
 
   const load = () => api.orgs().then(r => setData(r.data)).catch(e => setErr(e.message))
   useEffect(() => { load() }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const items = data?.items || []
+    const payload = {
+      title: 'Danh sách Tổ chức & Chi nhánh Showroom (Multi-Tenant)',
+      subtitle: `Showroom đang kích hoạt: ${data?.currentOrgName || '—'} · Tổng ${items.length} showroom`,
+      columns: ['ID', 'Tên Showroom', 'API Key', 'Ngày tạo', 'Trạng thái'],
+      rows: items.map(o => [o.id, o.name, o.apiKey, fmtDateTime(o.createdAt), o.isCurrent ? 'Đang kích hoạt' : 'Sẵn sàng'])
+    }
+    return {
+      title: payload.title,
+      onExportExcel: data ? () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-Tenants-${today}.xlsx` }) : null,
+      onExportPdf: data ? () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-Tenants-${today}.pdf` }) : null
+    }
+  }, [data])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -73,8 +90,6 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Quản lý Tổ chức / Chi nhánh Showroom (Multi-Tenant)</h1>
         <div className="sp" />
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify(false, e.message))}>In / Tải PDF</button>
         <button className="btn gray sm" disabled={busy} onClick={handleReset}>Về Demo Showroom mặc định</button>
       </div>
 

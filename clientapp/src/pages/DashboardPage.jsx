@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { VinaWorkflowMap } from '../vinacore-ui/index.js'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function DashboardPage({ orgVersion, notify }) {
   const navigate = useNavigate()
@@ -19,6 +20,27 @@ export default function DashboardPage({ orgVersion, notify }) {
       setWf(wfRes?.data || null)
     })
   }, [orgVersion])
+
+  useVinaPageExport(() => {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const funnelRows = ((d?.enterpriseFunnel?.length ? d.enterpriseFunnel : d?.funnel) || []).map((f, idx) => [
+      idx + 1,
+      f.stageText,
+      f.count,
+      `${d?.leads ? Math.round((f.count / Math.max(1, d.leads)) * 100) : 0}%`
+    ])
+    const payload = {
+      title: 'Tổng quan Deal Desk Showroom 3S (7 Bước)',
+      subtitle: d ? `Tổng Lead: ${d.leads} · Đang theo đuổi: ${d.active} · Lái thử 7 ngày: ${d.testDrivesWeek} · Doanh thu tháng: ${fmtMoney(d.revenueMonth)}` : 'Đang tải...',
+      columns: ['STT', 'Giai đoạn Phễu Showroom', 'Số khách hàng', 'Tỷ trọng / Tổng Lead'],
+      rows: funnelRows
+    }
+    return {
+      title: payload.title,
+      onExportExcel: d ? () => api.exportTableExcel({ ...payload, fileName: `MiniShowroom-TongQuan-DealDesk-${today}.xlsx` }) : null,
+      onExportPdf: d ? () => api.exportTablePdf({ ...payload, fileName: `MiniShowroom-TongQuan-DealDesk-${today}.pdf` }) : null
+    }
+  }, [d])
 
   if (!d) return <p className="muted">Đang tải tổng quan showroom…</p>
   const funnelList = d.enterpriseFunnel?.length ? d.enterpriseFunnel : d.funnel
@@ -126,8 +148,6 @@ export default function DashboardPage({ orgVersion, notify }) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Tổng quan bán hàng Showroom {cache && <span className="pill">cache: {cache}</span>}</h1>
         <div className="sp" />
-        <button className="btn teal sm" onClick={() => api.exportExcel().catch(e => notify?.(false, e.message))}>Xuất Excel (.xlsx)</button>
-        <button className="btn blue sm" onClick={() => api.exportPdf().catch(e => notify?.(false, e.message))}>In / Tải PDF</button>
         <Link className="btn ghost sm" to="/calculator">Tính lăn bánh &amp; Trả góp</Link>
         <Link className="btn ghost sm" to="/handover">Checklist Giao xe &amp; PDI</Link>
         <Link className="btn sm" to="/reports">Báo cáo BI (10 góc nhìn)</Link>
