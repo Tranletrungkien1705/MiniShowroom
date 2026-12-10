@@ -233,7 +233,7 @@ export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '—
 
 export const STAGES = ['Mới', 'Đã liên hệ', 'Đã lái thử', 'Đã báo giá', 'Đã đặt cọc', 'Đã giao xe', 'Mất khách']
 export const FUNNEL_STAGES = [
-  { id: 0, code: 'WalkIn', name: '1. Tiếp nhận (Walk-in)', css: 'secondary' },
+  { id: 0, code: 'WalkIn', name: '1. Khách mới đến', css: 'secondary' },
   { id: 1, code: 'TestDriveScheduled', name: '2. Đã hẹn lái thử', css: 'info' },
   { id: 2, code: 'TestDriveDone', name: '3. Đã lái thử', css: 'primary' },
   { id: 3, code: 'Quoted', name: '4. Đã báo giá', css: 'primary' },

@@ -25,41 +25,41 @@ import AuditLogsPage from './pages/AuditLogsPage'
 import VinHoldAndApprovalsPage from './pages/VinHoldAndApprovalsPage'
 import PlateRegistrationPage from './pages/PlateRegistrationPage'
 
-const TIER_1 = '1. Tiếp khách & Báo giá (B1–B2)'
-const TIER_2 = '2. Giữ VIN, Cọc & PDI (B3–B5)'
-const TIER_3 = '3. Biển số, Tài chính & BI (B6–B7)'
-const TIER_4 = '4. Master Data & Hệ thống (15)'
+const TIER_1 = 'Tiếp khách & Báo giá'
+const TIER_2 = 'Giữ xe, Đặt cọc & Giao xe'
+const TIER_3 = 'Vay, Biển số & Báo cáo'
+const TIER_4 = 'Danh mục & Hệ thống'
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Tổng quan Deal Desk (7 Bước)', group: TIER_1 },
-  { path: '/leads', label: 'B1 · Tiếp khách Showroom (Lead)', group: TIER_1 },
-  { path: '/test-drives', label: 'B1 · Lịch Lái thử Demo', group: TIER_1 },
-  { path: '/quotations', label: 'B2 · Báo giá Lăn bánh', group: TIER_1 },
-  { path: '/calculator', label: 'B2 · So sánh Trả góp NH', group: TIER_1 },
+  { path: '/', label: 'Tổng quan bán hàng', group: TIER_1 },
+  { path: '/leads', label: 'Khách đến showroom', group: TIER_1 },
+  { path: '/test-drives', label: 'Lịch lái thử', group: TIER_1 },
+  { path: '/quotations', label: 'Báo giá lăn bánh', group: TIER_1 },
+  { path: '/calculator', label: 'So sánh trả góp', group: TIER_1 },
 
-  { path: '/vin-hold-approvals', label: 'B3 · Giữ VIN 48h & Duyệt CK', group: TIER_2 },
-  { path: '/deals', label: 'B4 · Thương vụ & HĐMB', group: TIER_2 },
-  { path: '/payments', label: 'B4 · Phiếu thu & VietQR', group: TIER_2 },
-  { path: '/handover', label: 'B5 · Đổi VIN, Phụ kiện & PDI', group: TIER_2 },
+  { path: '/vin-hold-approvals', label: 'Giữ xe 48h & Duyệt giảm giá', group: TIER_2 },
+  { path: '/deals', label: 'Đơn hàng & Hợp đồng', group: TIER_2 },
+  { path: '/payments', label: 'Thu tiền & Mã QR', group: TIER_2 },
+  { path: '/handover', label: 'Đổi xe, Phụ kiện & Kiểm tra giao xe', group: TIER_2 },
 
-  { path: '/loans', label: 'B6 · Hồ sơ Vay & Giải ngân NH', group: TIER_3 },
-  { path: '/plate-registration', label: 'B6 · Thanh toán & Biển số TT79', group: TIER_3 },
-  { path: '/reports', label: 'B7 · Tuổi kho VIN & BI 10 Góc nhìn', group: TIER_3 },
+  { path: '/loans', label: 'Hồ sơ vay ngân hàng', group: TIER_3 },
+  { path: '/plate-registration', label: 'Thanh toán & Đăng ký biển số', group: TIER_3 },
+  { path: '/reports', label: 'Báo cáo tồn kho & kinh doanh', group: TIER_3 },
 
   { path: '/models', label: 'Mẫu xe & Thông số', group: TIER_4 },
-  { path: '/masters/vehicles', label: 'Kho xe Thực tế (VIN)', group: TIER_4 },
+  { path: '/masters/vehicles', label: 'Kho xe thực tế', group: TIER_4 },
   { path: '/masters/branches', label: 'Chi nhánh Showroom', group: TIER_4 },
   { path: '/masters/consultants', label: 'Tư vấn Bán hàng', group: TIER_4 },
   { path: '/masters/demo-vehicles', label: 'Đội xe Lái thử (Demo)', group: TIER_4 },
-  { path: '/masters/customers', label: 'Khách hàng Master', group: TIER_4 },
-  { path: '/masters/tax-rules', label: 'Biểu thuế LPTB & Biển số', group: TIER_4 },
-  { path: '/masters/accessories', label: 'Gói Phụ kiện 3S', group: TIER_4 },
+  { path: '/masters/customers', label: 'Danh sách khách hàng', group: TIER_4 },
+  { path: '/masters/tax-rules', label: 'Thuế trước bạ & Phí biển số', group: TIER_4 },
+  { path: '/masters/accessories', label: 'Gói phụ kiện', group: TIER_4 },
   { path: '/masters/promotions', label: 'Khuyến mãi & Ngân sách', group: TIER_4 },
   { path: '/masters/banks', label: 'Ngân hàng Đối tác', group: TIER_4 },
   { path: '/masters/reason-codes', label: 'Mã Lý do Mất khách/Hủy', group: TIER_4 },
   { path: '/masters/trade-ins', label: 'Thẩm định Xe cũ (Trade-in)', group: TIER_4 },
-  { path: '/orgs', label: 'Quản lý Showroom (Tenant)', group: TIER_4 },
-  { path: '/system/integrations', label: 'Outbox Tích hợp Fleet', group: TIER_4 },
+  { path: '/orgs', label: 'Quản lý showroom', group: TIER_4 },
+  { path: '/system/integrations', label: 'Đồng bộ hệ thống ngoài', group: TIER_4 },
   { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4 }
 ]
 
@@ -104,10 +104,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
 
   const currentItem = NAV_ITEMS.find(n => n.path === location.pathname || (n.path === '/leads' && location.pathname.startsWith('/leads/'))) || NAV_ITEMS[0]
 
-  const [openGroups, setOpenGroups] = useState(() => [currentItem.group])
-  useEffect(() => {
-    setOpenGroups(prev => (prev.includes(currentItem.group) ? prev : [...prev, currentItem.group]))
-  }, [currentItem.group])
+  const [openGroups, setOpenGroups] = useState([])
   const toggleGroup = (g) => setOpenGroups(prev => (prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]))
 
   const canExport = !EXPORT_EXCLUDED_PATHS.includes(location.pathname) &&
@@ -165,7 +162,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     <div className="sr-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="nav">
         <div className="nav-left">
-          <button type="button" className="nav-mobile-toggle" onClick={() => setMobileOpen(v => !v)} aria-label="Mở menu điều hướng">
+          <button type="button" className="nav-mobile-toggle" onClick={() => setMobileOpen(v => !v)} aria-label="Mở menu">
             {mobileOpen ? '✕' : '☰'}
           </button>
           <button type="button" className="nav-sidebar-toggle" onClick={() => setSidebarCollapsed(v => !v)} title="Thu gọn / Mở rộng menu" aria-label="Thu gọn / Mở rộng menu">
@@ -203,7 +200,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         {mobileOpen && <div className="sr-backdrop" onClick={() => setMobileOpen(false)} />}
         <aside className={`sr-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
           <div className="sr-sidebar-head">
-            <span className="sr-sidebar-title">Điều hướng Showroom 3S</span>
+            <span className="sr-sidebar-title">Menu chức năng</span>
             <button type="button" className="btn xs gray sr-mobile-only" onClick={() => setMobileOpen(false)}>Đóng</button>
           </div>
 
@@ -238,7 +235,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
 
           <div className="sr-sidebar-foot">
             <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
-              ← Cổng 39 App
+              ← Cổng ứng dụng
             </a>
             <button
               type="button"
@@ -280,9 +277,9 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
                   {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
                 </button>
               )}
-              <Link className="btn xs ghost" to="/reports">10 Góc nhìn BI</Link>
-              <Link className="btn xs ghost" to="/handover">XML TT78 &amp; PDI</Link>
-              <Link className="btn xs ghost" to="/masters/vehicles">Kho VIN</Link>
+              <Link className="btn xs ghost" to="/reports">Báo cáo</Link>
+              <Link className="btn xs ghost" to="/handover">Hóa đơn & Kiểm tra giao xe</Link>
+              <Link className="btn xs ghost" to="/masters/vehicles">Kho xe</Link>
             </div>
           </div>
 
