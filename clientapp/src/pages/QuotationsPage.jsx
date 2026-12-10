@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/components/VinaImageUploader.jsx'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const STATUS_BADGE = {
@@ -141,7 +142,12 @@ export default function QuotationsPage({ orgVersion, notify }) {
               <tr key={r.id}>
                 <td><strong>{r.quoteNo}</strong><div className="muted" style={{ fontSize: 11 }}>{r.branchCode}</div></td>
                 <td><strong>{r.customerName}</strong><div className="muted" style={{ fontSize: 11 }}>{r.customerPhone}</div></td>
-                <td>{r.modelName}</td>
+                <td>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <VinaAvatar src={models.find(m => m.name === r.modelName)?.imageUrl} name={r.modelName} size={44} shape="rounded" />
+                    {r.modelName}
+                  </div>
+                </td>
                 <td className="right">{fmtMoney(r.vehicleListPrice)}</td>
                 <td className="right"><Badge text={`${r.discountPct}% (${fmtMoney(r.discountAmount)})`} css={r.discountPct > 10 ? 'danger' : r.discountPct > 5 ? 'warning' : 'secondary'} /></td>
                 <td className="right"><strong>{fmtMoney(r.rollingEstimateTotal)}</strong></td>
@@ -189,6 +195,7 @@ export default function QuotationsPage({ orgVersion, notify }) {
                 {models.map(m => <option key={m.id} value={m.id}>{m.code} — {m.name} ({fmtMoney(m.listPrice)})</option>)}
               </select>
             </Field>
+            {selModel && <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0' }}><VinaAvatar src={selModel.imageUrl} name={selModel.name} size={44} shape="rounded" /><span className="muted">{selModel.variant || selModel.name}</span></div>}
             <div className="row">
               <Field label="Chiết khấu đề xuất (đ)"><input type="number" min={0} value={form.discountAmount} onChange={e => setForm({ ...form, discountAmount: e.target.value })} /></Field>
               <Field label="Gói phụ kiện (đ)"><input type="number" min={0} value={form.accessoriesAmount} onChange={e => setForm({ ...form, accessoriesAmount: e.target.value })} /></Field>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney } from '../api'
 import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/components/VinaImageUploader.jsx'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function ModelsPage({ orgVersion, notify }) {
@@ -88,6 +89,7 @@ export default function ModelsPage({ orgVersion, notify }) {
         <table>
           <thead>
             <tr>
+              <th>Ảnh</th>
               <th>Mã</th>
               <th>Tên mẫu xe</th>
               <th>Phiên bản</th>
@@ -102,6 +104,7 @@ export default function ModelsPage({ orgVersion, notify }) {
           <tbody>
             {rows.map(m => (
               <tr key={m.id}>
+                <td><VinaAvatar src={m.imageUrl} name={m.name} size={44} shape="rounded" /></td>
                 <td><strong>{m.code}</strong></td>
                 <td>{m.name} <div className="muted" style={{ fontSize: 11.5 }}>{m.segment || '—'}</div></td>
                 <td>{m.variant || '—'}</td>
@@ -122,7 +125,7 @@ export default function ModelsPage({ orgVersion, notify }) {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={9} className="muted" style={{ padding: 20 }}>Chưa có mẫu xe phù hợp.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={10} className="muted" style={{ padding: 20 }}>Chưa có mẫu xe phù hợp.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -171,7 +174,8 @@ function ModelFormModal({ initial, onClose, onSaved }) {
     seats: initial?.seats ?? 5,
     segment: initial?.segment || '',
     warrantyMonths: initial?.warrantyMonths ?? 60,
-    isActive: initial?.isActive ?? true
+    isActive: initial?.isActive ?? true,
+    imageUrl: initial?.imageUrl || ''
   })
   const [err, setErr] = useState('')
   const up = (k, v) => setF({ ...f, [k]: v })
@@ -232,6 +236,14 @@ function ModelFormModal({ initial, onClose, onSaved }) {
           <Field label="Màu sắc"><input value={f.color} onChange={e => up('color', e.target.value)} /></Field>
           <Field label="Bảo hành (tháng)"><input type="number" value={f.warrantyMonths} onChange={e => up('warrantyMonths', e.target.value)} /></Field>
         </div>
+        <VinaImageUploader
+          label="Ảnh xe trưng bày"
+          value={f.imageUrl}
+          onChange={url => setF(prev => ({ ...prev, imageUrl: url }))}
+          uploadEndpoint="/api/v1/media/upload"
+          ownerType="showroom_car"
+          ownerId={initial?.id || ''}
+        />
         <div style={{ marginTop: 14 }} className="actions">
           <button type="button" className="btn gray sm" onClick={onClose}>Hủy</button>
           <button type="submit" className="btn sm">{isEdit ? 'Lưu thay đổi' : 'Thêm mẫu xe'}</button>

@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Org> Orgs => Set<Org>();
     public DbSet<VehicleModel> Models => Set<VehicleModel>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<TestDrive> TestDrives => Set<TestDrive>();
     public DbSet<Deal> Deals => Set<Deal>();
@@ -40,6 +41,7 @@ public class AppDbContext : DbContext
     {
         if (Database.IsNpgsql()) b.HasDefaultSchema("minishowroom");
         b.Entity<Org>().HasIndex(x => x.ApiKey).IsUnique();
+        b.Entity<MediaAsset>().HasKey(x => x.Id);
         b.Entity<VehicleModel>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();

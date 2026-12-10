@@ -109,7 +109,8 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
             Seats = r.Seats,
             Segment = r.Segment,
             WarrantyMonths = r.WarrantyMonths ?? 36,
-            IsActive = r.IsActive ?? true
+            IsActive = r.IsActive ?? true,
+            ImageUrl = r.ImageUrl
         });
         return Ok(new { id });
     }
@@ -131,7 +132,8 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
             Seats = r.Seats,
             Segment = r.Segment,
             WarrantyMonths = r.WarrantyMonths ?? 36,
-            IsActive = r.IsActive ?? true
+            IsActive = r.IsActive ?? true,
+            ImageUrl = r.ImageUrl
         });
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }
@@ -558,7 +560,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     private static ModelDto ToModelDto(VehicleModel m) => new(
         m.Id, m.Code, m.Name, m.Variant, m.ListPrice,
         m.TaxBasePrice > 0 ? m.TaxBasePrice : m.ListPrice, m.CostPrice,
-        m.Color, m.ModelYear, m.FuelType, m.Seats, m.Segment, m.WarrantyMonths, m.IsActive);
+        m.Color, m.ModelYear, m.FuelType, m.Seats, m.Segment, m.WarrantyMonths, m.IsActive, m.ImageUrl);
 
     private static LeadDto ToLeadDto(Lead l) => new(
         l.Id, l.Code, l.Name, l.Phone, l.Email, l.IdentityNo, l.Address, l.ProvinceCode,
@@ -632,7 +634,7 @@ public record OrgDto(Guid Id, string Name, string ApiKey, DateTime CreatedAt, bo
 public record DashboardDto(int Leads, int Active, int TestDrivesWeek, int DealsOpen, decimal RevenueMonth, List<FunnelDto> Funnel, List<FunnelDto> EnterpriseFunnel);
 public record FunnelDto(int Stage, string StageText, int Count);
 public record ModelDto(int Id, string Code, string Name, string? Variant, decimal ListPrice, decimal TaxBasePrice, decimal CostPrice, string? Color,
-    int? ModelYear, string? FuelType, int? Seats, string? Segment, int WarrantyMonths, bool IsActive);
+    int? ModelYear, string? FuelType, int? Seats, string? Segment, int WarrantyMonths, bool IsActive, string? ImageUrl = null);
 public record LeadDto(int Id, string Code, string Name, string Phone, string? Email, string? IdentityNo, string? Address, string? ProvinceCode,
     int Source, string SourceText, int? ModelId, string? ModelName,
     int Stage, string StageText, string StageCss,
@@ -660,7 +662,7 @@ public class ModelReq
     public decimal ListPrice { get; set; } public decimal? TaxBasePrice { get; set; } public decimal? CostPrice { get; set; }
     public string? Color { get; set; } public int? ModelYear { get; set; } public string? FuelType { get; set; }
     public int? Seats { get; set; } public string? Segment { get; set; } public int? WarrantyMonths { get; set; }
-    public bool? IsActive { get; set; }
+    public bool? IsActive { get; set; } public string? ImageUrl { get; set; }
 }
 public class LeadReq
 {

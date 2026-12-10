@@ -52,6 +52,18 @@ public class VehicleModel : IOrgOwned
     public string? Segment { get; set; }
     public int WarrantyMonths { get; set; } = 36;
     public bool IsActive { get; set; } = true;
+    public string? ImageUrl { get; set; }             // /api/v1/media/{id} — ảnh trưng bày lưu bền trong DB
+}
+
+/// <summary>Ảnh lưu bền trong DB (Base64) — dùng chung cho xe/avatar/logo; phục vụ qua GET /api/v1/media/{id}.</summary>
+public class MediaAsset
+{
+    public string Id { get; set; } = "";
+    public string OwnerType { get; set; } = "";
+    public string OwnerId { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public string Base64Data { get; set; } = "";
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>Khách hàng tiềm năng (lead) — trung tâm phễu bán hàng.</summary>

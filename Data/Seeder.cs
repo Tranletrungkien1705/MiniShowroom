@@ -20,6 +20,23 @@ public static class Seeder
         }
 
         await SeedRichEnterpriseDataAsync(db);
+        await SeedModelImagesAsync(db);
+    }
+
+    /// <summary>Gán ảnh SVG xe mẫu cho xe chưa có ImageUrl (lưu bền trong MediaAssets, idempotent).</summary>
+    private static async Task SeedModelImagesAsync(AppDbContext db)
+    {
+        var colors = new Dictionary<string, string> { ["Trắng"] = "#f1f5f9", ["Đen"] = "#1e293b", ["Bạc"] = "#cbd5e1", ["Đỏ"] = "#dc2626", ["Xanh"] = "#2563eb", ["Xám"] = "#64748b", ["Vàng"] = "#d6b25e" };
+        foreach (var m in await db.Models.IgnoreQueryFilters().Where(x => string.IsNullOrEmpty(x.ImageUrl)).ToListAsync())
+        {
+            var body = colors.FirstOrDefault(kv => (m.Color ?? "").StartsWith(kv.Key)).Value ?? "#0e7490";
+            var id = $"seed-car-{m.OrgId:N}-{m.Id}";
+            var svg = $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 96'><rect width='160' height='96' fill='#f8fafc'/><path d='M14 62 L30 40 Q34 34 42 34 L100 34 Q108 34 114 40 L132 56 Q146 58 146 66 L146 70 L14 70 Z' fill='{body}' stroke='#0f172a' stroke-width='2'/><path d='M40 40 L98 40 L112 54 L32 54 Z' fill='#bae6fd' stroke='#0f172a' stroke-width='1.5'/><circle cx='42' cy='72' r='10' fill='#0f172a'/><circle cx='42' cy='72' r='4' fill='#e2e8f0'/><circle cx='116' cy='72' r='10' fill='#0f172a'/><circle cx='116' cy='72' r='4' fill='#e2e8f0'/></svg>";
+            if (!await db.MediaAssets.AnyAsync(a => a.Id == id))
+                db.MediaAssets.Add(new MediaAsset { Id = id, OwnerType = "showroom_car", OwnerId = m.Id.ToString(), ContentType = "image/svg+xml", Base64Data = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg)), UpdatedAtUtc = DateTime.UtcNow });
+            m.ImageUrl = "/api/v1/media/" + id;
+        }
+        await db.SaveChangesAsync();
     }
 
     public static async Task SeedRichEnterpriseDataAsync(AppDbContext db)
@@ -635,6 +652,8 @@ public static class Seeder
         Add("Models", "Segment", "text"); Add("Models", "WarrantyMonths", "integer NOT NULL DEFAULT 36");
         Add("Models", "TaxBasePrice", "numeric(18,2) NOT NULL DEFAULT 0");
         Add("Models", "CostPrice", "numeric(18,2) NOT NULL DEFAULT 0");
+        Add("Models", "ImageUrl", "text");
+        sql.Add($"CREATE TABLE IF NOT EXISTS {S}.\"MediaAssets\" (\"Id\" text PRIMARY KEY, \"OwnerType\" text NOT NULL DEFAULT '', \"OwnerId\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT '', \"Base64Data\" text NOT NULL DEFAULT '', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())");
 
         Add("Leads", "IdentityNo", "text"); Add("Leads", "Address", "text");
         Add("Leads", "ProvinceCode", "text"); Add("Leads", "FunnelStage", "integer NOT NULL DEFAULT 0");
@@ -739,9 +758,11 @@ public static class Seeder
             await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"IntegrationOutboxes\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"EventNo\" TEXT NOT NULL DEFAULT '', \"DealId\" INTEGER NOT NULL DEFAULT 0, \"DealCode\" TEXT NOT NULL DEFAULT '', \"TargetService\" TEXT NOT NULL DEFAULT '', \"Endpoint\" TEXT NOT NULL DEFAULT '', \"PayloadSummary\" TEXT NOT NULL DEFAULT '', \"Status\" TEXT NOT NULL DEFAULT 'Pending', \"HttpStatus\" INTEGER NULL, \"ResponseSummary\" TEXT NULL, \"RetryCount\" INTEGER NOT NULL DEFAULT 0, \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, \"SentAt\" TEXT NULL);");
             await ExecuteSqliteAsync(conn, $"CREATE TABLE IF NOT EXISTS \"AuditLogs\" (\"Id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"OrgId\" TEXT NOT NULL DEFAULT '{def}', \"EntityType\" TEXT NOT NULL DEFAULT '', \"EntityCode\" TEXT NOT NULL DEFAULT '', \"Action\" TEXT NOT NULL DEFAULT '', \"FromState\" TEXT NULL, \"ToState\" TEXT NULL, \"Actor\" TEXT NOT NULL DEFAULT '', \"Detail\" TEXT NOT NULL DEFAULT '', \"CreatedAt\" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");
 
+            await ExecuteSqliteAsync(conn, "CREATE TABLE IF NOT EXISTS \"MediaAssets\" (\"Id\" TEXT NOT NULL PRIMARY KEY, \"OwnerType\" TEXT NOT NULL DEFAULT '', \"OwnerId\" TEXT NOT NULL DEFAULT '', \"ContentType\" TEXT NOT NULL DEFAULT '', \"Base64Data\" TEXT NOT NULL DEFAULT '', \"UpdatedAtUtc\" TEXT NOT NULL DEFAULT '');");
+
             var delta = new Dictionary<string, (string Col, string Def)[]>
             {
-                ["Models"] = [("TaxBasePrice", "TEXT NOT NULL DEFAULT '0'"), ("CostPrice", "TEXT NOT NULL DEFAULT '0'")],
+                ["Models"] = [("TaxBasePrice", "TEXT NOT NULL DEFAULT '0'"), ("CostPrice", "TEXT NOT NULL DEFAULT '0'"), ("ImageUrl", "TEXT NULL")],
                 ["Leads"] = [("ProvinceCode", "TEXT NULL"), ("FunnelStage", "INTEGER NOT NULL DEFAULT 0"), ("LostReason", "TEXT NULL")],
                 ["TestDrives"] = [("DriverLicenseNo", "TEXT NULL"), ("DemoVehicleCode", "TEXT NULL"), ("SalesPerson", "TEXT NULL"), ("OdoStart", "INTEGER NULL"), ("OdoEnd", "INTEGER NULL"), ("FeedbackScore", "INTEGER NULL")],
                 ["Deals"] = [

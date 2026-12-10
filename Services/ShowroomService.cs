@@ -395,6 +395,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         m.Segment = input.Segment?.Trim();
         m.WarrantyMonths = input.WarrantyMonths > 0 ? input.WarrantyMonths : 36;
         m.IsActive = input.IsActive;
+        m.ImageUrl = string.IsNullOrWhiteSpace(input.ImageUrl) ? null : input.ImageUrl.Trim();
         await db.SaveChangesAsync();
         return (true, "Đã cập nhật mẫu xe.");
     }
