@@ -105,7 +105,8 @@ function buildQuery(params) {
 export const api = {
   // Orgs / Tenant Switcher
   orgs: () => req('/orgs'),
-  registerOrg: (name) => req('/api/orgs/register', { method: 'POST', body: { name } }),
+  registerOrg: (nameOrBody) => req('/api/orgs/register', { method: 'POST', body: typeof nameOrBody === 'string' ? { name: nameOrBody } : nameOrBody }),
+  updateOrg: (id, body) => req(`/orgs/${id}`, { method: 'PUT', body }),
   switchOrg: async (apiKey) => {
     const r = await req('/orgs/switch', { method: 'POST', body: { apiKey } })
     setClientApiKey(r.data.apiKey)

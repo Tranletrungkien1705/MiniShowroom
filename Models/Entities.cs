@@ -8,6 +8,11 @@ public class Org
     public string Name { get; set; } = "";
     public string ApiKey { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string? TaxCode { get; set; }
+    public string? LegalName { get; set; }
+    public string? Address { get; set; }
+    public string? Network { get; set; }
+    public string? LogoUrl { get; set; }
 }
 public interface IOrgOwned { Guid OrgId { get; set; } }
 

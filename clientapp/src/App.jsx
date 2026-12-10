@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
 import { Flash, Modal, Toast } from './components/Common'
-import { VinaAppRail } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaLanguageSwitcher } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext.jsx'
@@ -152,7 +152,8 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     } catch (e) { notify(false, e.message) }
   }
 
-  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoAuthority = session?.ssoAuthority || ''
+  if (typeof window !== 'undefined' && session?.ssoAuthority) window.__VINA_SSO_AUTHORITY__ = String(session.ssoAuthority).replace(/\/+$/, '')
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
 
@@ -181,6 +182,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         </div>
 
         <div className="nav-right">
+          <VinaLanguageSwitcher />
           <div className="nav-org">
             <select aria-label="Chuyển Showroom" value={orgState?.currentApiKey || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
               {(orgState?.items || []).map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
@@ -189,7 +191,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
           </div>
           <div className="nav-exports">
             <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
-              {`${session?.tenant ? `[${session.tenant}] ` : ''}${session?.name || session?.email || 'Tài khoản'}`}
+              {`${session?.name || session?.email || 'Tài khoản'}`}
             </button>
             <button type="button" className="btn sm nav-sso" onClick={onLogout}>Đăng xuất</button>
           </div>
@@ -295,7 +297,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
       {accountOpen && session?.authenticated && (
         <Modal title="Tài khoản & Tổ chức (MiniSSO Tập trung)" onClose={() => setAccountOpen(false)}>
           <dl className="dl" style={{ marginBottom: 14 }}>
-            <dt>Tổ chức (Tenant)</dt><dd><strong>{session.tenant || 'VinaCore'}</strong></dd>
+            <dt>Tổ chức</dt><dd><strong>{session.tenant || '—'}</strong></dd>
             <dt>Người dùng</dt><dd>{session.name || '—'}</dd>
             <dt>Email</dt><dd>{session.email || '—'}</dd>
             <dt>Vai trò</dt><dd>{(session.roles || []).join(', ') || 'TVBH'}</dd>
@@ -391,8 +393,8 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         ssoLoginUrl={ssoLoginUrl}
         suggestedPrompts={[
           'Kiểm tra xe lái thử và tồn showroom Tucson',
-          'Đặt lịch lái thử Accent cho anh Hùng 0903123456 ngày mai',
-          'Lập báo giá xe Santa Fe cho chị Lan 0912345678',
+          'Đặt lịch lái thử Accent cho khách hàng vào ngày mai',
+          'Lập báo giá xe Santa Fe cho khách hàng',
           'Xem tỷ lệ chuyển đổi showroom'
         ]}
         welcomeMessage="Xin chào! Tôi là ShowroomCopilot của MiniShowroom. Tôi có thể kiểm tra xe lái thử & tồn VIN, đặt lịch lái thử hoặc lập báo giá lăn bánh (xác nhận trước khi ghi DB)."
@@ -491,7 +493,7 @@ export default function App() {
           <button type="button" className="btn" style={{ width: '100%', marginBottom: 12 }} onClick={() => handleStartSsoLogin()}>
             Đăng nhập tập trung qua MiniSSO
           </button>
-          <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+          <a href={session?.ssoRegisterUrl || (session?.ssoAuthority ? `${session.ssoAuthority}/register` : '#')} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
         </div>
       </div>
     )
@@ -527,7 +529,7 @@ export default function App() {
           <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="reports" element={<ReportsPage orgVersion={orgVersion} notify={notify} />} />
-          <Route path="orgs" element={<OrgsPage orgVersion={orgVersion} onOrgChanged={onOrgChanged} notify={notify} />} />
+          <Route path="orgs" element={<OrgsPage orgVersion={orgVersion} onOrgChanged={onOrgChanged} notify={notify} session={session} />} />
 
           <Route path="masters/branches" element={<MasterDataPage resource="branches" orgVersion={orgVersion} notify={notify} />} />
           <Route path="masters/vehicles" element={<MasterDataPage resource="vehicles" orgVersion={orgVersion} notify={notify} />} />

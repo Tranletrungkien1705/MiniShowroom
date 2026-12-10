@@ -648,6 +648,7 @@ public static class Seeder
             sql.Add($"ALTER TABLE {S}.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
 
         void Add(string t, string col, string type) => sql.Add($"ALTER TABLE {S}.\"{t}\" ADD COLUMN IF NOT EXISTS \"{col}\" {type}");
+        foreach (var oc in new[] { "TaxCode", "LegalName", "Address", "Network", "LogoUrl" }) Add("Orgs", oc, "text NULL");
         Add("Models", "ModelYear", "integer"); Add("Models", "FuelType", "text"); Add("Models", "Seats", "integer");
         Add("Models", "Segment", "text"); Add("Models", "WarrantyMonths", "integer NOT NULL DEFAULT 36");
         Add("Models", "TaxBasePrice", "numeric(18,2) NOT NULL DEFAULT 0");

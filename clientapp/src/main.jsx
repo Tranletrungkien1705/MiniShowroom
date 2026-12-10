@@ -4,9 +4,12 @@ import { HashRouter } from 'react-router-dom'
 import './vinacore-ui/styles/vinacore-responsive.css'
 import App from './App.jsx'
 import './styles.css'
+import { VinaI18nProvider } from './vinacore-ui/index.js'
 
 createRoot(document.getElementById('root')).render(
-  <HashRouter>
-    <App />
-  </HashRouter>
+  <VinaI18nProvider>
+    <HashRouter>
+      <App />
+    </HashRouter>
+  </VinaI18nProvider>
 )

@@ -34,8 +34,24 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
             currentOrgId = tenant.OrgId,
             currentOrgName = cur?.Name ?? "Demo Showroom",
             currentApiKey = cur?.ApiKey ?? TenantContext.DefaultApiKey,
-            items = orgs.Select(o => new OrgDto(o.Id, o.Name, o.ApiKey, o.CreatedAt, o.Id == tenant.OrgId)).ToList()
+            items = orgs.Select(o => new OrgDto(o.Id, o.Name, o.ApiKey, o.CreatedAt, o.Id == tenant.OrgId, o.TaxCode, o.LegalName, o.Address, o.Network, o.LogoUrl)).ToList()
         });
+    }
+
+    [HttpPut("orgs/{id:guid}")]
+    public async Task<IActionResult> UpdateOrg(Guid id, [FromBody] UpdateOrgReq r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên showroom / tổ chức." });
+        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id);
+        if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức/showroom." });
+        // Chỉ cho phép sửa tổ chức đang kích hoạt (đã xác thực khóa thuê bao) để tránh sửa chéo tenant.
+        if (org.Id != tenant.OrgId) return StatusCode(403, new { error = "Hãy chuyển sang showroom này trước khi chỉnh sửa." });
+        org.Name = r.Name.Trim();
+        org.TaxCode = r.TaxCode?.Trim(); org.LegalName = r.LegalName?.Trim();
+        org.Address = r.Address?.Trim(); org.Network = r.Network?.Trim(); org.LogoUrl = r.LogoUrl?.Trim();
+        await db.SaveChangesAsync();
+        Response.Cookies.Append("org_name", org.Name, new CookieOptions { IsEssential = true, Expires = DateTimeOffset.UtcNow.AddDays(30), SameSite = SameSiteMode.Lax });
+        return Ok(new { ok = true, orgId = org.Id, name = org.Name });
     }
 
     [HttpPost("orgs/switch")]
@@ -630,7 +646,8 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
 
 // ───────────────────────── DTOs & request records ─────────────────────────
 public record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize, int TotalPages);
-public record OrgDto(Guid Id, string Name, string ApiKey, DateTime CreatedAt, bool IsCurrent);
+public record OrgDto(Guid Id, string Name, string ApiKey, DateTime CreatedAt, bool IsCurrent, string? TaxCode = null, string? LegalName = null, string? Address = null, string? Network = null, string? LogoUrl = null);
+public record UpdateOrgReq(string Name, string? TaxCode, string? LegalName, string? Address, string? Network, string? LogoUrl);
 public record DashboardDto(int Leads, int Active, int TestDrivesWeek, int DealsOpen, decimal RevenueMonth, List<FunnelDto> Funnel, List<FunnelDto> EnterpriseFunnel);
 public record FunnelDto(int Stage, string StageText, int Count);
 public record ModelDto(int Id, string Code, string Name, string? Variant, decimal ListPrice, decimal TaxBasePrice, decimal CostPrice, string? Color,

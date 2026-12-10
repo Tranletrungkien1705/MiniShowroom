@@ -73,7 +73,15 @@ builder.Services.AddVinaCorePlatform(opts =>
 builder.Services.AddHttpClient();   // gọi MiniInsurance/MiniNotify khi giao xe
 
 // SSO chung: tin token MiniSSO (OIDC RS256).
-var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
+if (string.IsNullOrWhiteSpace(ssoAuthority))
+{
+    // Test/Development: cho phép chạy cục bộ; môi trường thật bắt buộc cấu hình.
+    if (builder.Environment.IsProduction())
+        throw new InvalidOperationException("Thiếu biến môi trường SSO_AUTHORITY (URL MiniSSO, ví dụ https://<minisso-host>).");
+    ssoAuthority = "http://localhost:5099";
+}
+ssoAuthority = ssoAuthority.TrimEnd('/');
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 if (string.IsNullOrEmpty(ssoClientSecret)) Log.Warning("SSO_CLIENT_SECRET chưa được cấu hình; legacy password flow sẽ không hoạt động.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -250,7 +258,12 @@ app.MapPost("/api/leads", async (LeadDto dto, IShowroomService svc) =>
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
     if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
-    var org = new Org { Name = dto.Name.Trim(), ApiKey = "shw_" + Guid.NewGuid().ToString("N") };
+    var org = new Org
+    {
+        Name = dto.Name.Trim(), ApiKey = "shw_" + Guid.NewGuid().ToString("N"),
+        TaxCode = dto.TaxCode?.Trim(), LegalName = dto.LegalName?.Trim(), Address = dto.Address?.Trim(),
+        Network = dto.Network?.Trim(), LogoUrl = dto.LogoUrl?.Trim()
+    };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, name = org.Name, apiKey = org.ApiKey });
 });
@@ -281,7 +294,7 @@ app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 app.Run();
 
-record RegisterOrgDto(string Name);
+record RegisterOrgDto(string Name, string? TaxCode = null, string? LegalName = null, string? Address = null, string? Network = null, string? LogoUrl = null);
 record ImportModelDto(string? ModelCode, string? ModelName, string? SegmentType, string? FlagActive);
 record LeadDto(string Name, string Phone, string? Email, string? ModelCode, string? Note);
 
