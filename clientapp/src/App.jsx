@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
 import { Flash, Modal, Toast } from './components/Common'
+import { VinaAppRail } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext.jsx'
@@ -159,7 +160,9 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
 
   return (
-    <div className="sr-shell">
+    <div style={{ display: 'flex', minHeight: '100vh' }}>
+    <VinaAppRail activeKey="DMS" />
+    <div className="sr-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="nav">
         <div className="nav-left">
           <button type="button" className="nav-mobile-toggle" onClick={() => setMobileOpen(v => !v)} aria-label="Mở menu điều hướng">
@@ -403,6 +406,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
           }
         }}
       />
+    </div>
     </div>
   )
 }
