@@ -33,6 +33,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IShowroomService, ShowroomService>();
 builder.Services.AddScoped<IEnterpriseShowroomService, EnterpriseShowroomService>();
 builder.Services.AddScoped<IShowroomExportService, ShowroomExportService>();
+builder.Services.AddHostedService<MediaGarbageCollectorService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IVinaCopilotTool, CheckDemoAndStockCarsTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, CreateTestDriveDraftTool>();
