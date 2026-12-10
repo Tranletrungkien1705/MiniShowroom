@@ -128,7 +128,11 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     })
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddFleetObs();
-builder.Services.AddControllers(o => o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(globalPolicy)));
+builder.Services.AddControllers(o =>
+{
+    o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(globalPolicy));
+});
 
 var app = builder.Build();
 
