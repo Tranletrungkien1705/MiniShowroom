@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
 import { Flash, Modal, Toast } from './components/Common'
-import { VinaAppRail, VinaLanguageSwitcher } from './vinacore-ui/index.js'
+import {
+  VinaAppSwitcherButton,
+  VinaNotifBell,
+  VinaRowDetailHost,
+  VinaLanguageSwitcher
+} from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext.jsx'
@@ -104,8 +109,8 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
 
   const currentItem = NAV_ITEMS.find(n => n.path === location.pathname || (n.path === '/leads' && location.pathname.startsWith('/leads/'))) || NAV_ITEMS[0]
 
-  const [openGroups, setOpenGroups] = useState([])
-  const toggleGroup = (g) => setOpenGroups(prev => (prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]))
+  const [openGroups, setOpenGroups] = useState({})
+  const toggleGroup = (g) => setOpenGroups(prev => ({ ...prev, [g]: !prev[g] }))
 
   const canExport = !EXPORT_EXCLUDED_PATHS.includes(location.pathname) &&
     Boolean(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
@@ -153,22 +158,45 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   }
 
   const ssoAuthority = session?.ssoAuthority || ''
-  if (typeof window !== 'undefined' && session?.ssoAuthority) window.__VINA_SSO_AUTHORITY__ = String(session.ssoAuthority).replace(/\/+$/, '')
-  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
+  if (typeof window !== 'undefined' && session?.ssoAuthority) {
+    const cleanAuth = String(session.ssoAuthority).replace(/\/+$/, '')
+    window.__VINA_SSO_AUTHORITY__ = cleanAuth
+    window.__VINACORE_CONFIG__ = { ...(window.__VINACORE_CONFIG__ || {}), ssoBaseUrl: cleanAuth }
+  }
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-    <VinaAppRail activeKey="DMS" />
-    <div className="sr-shell" style={{ flex: 1, minWidth: 0 }}>
-      <header className="nav">
-        <div className="nav-left">
-          <button type="button" className="nav-mobile-toggle" onClick={() => setMobileOpen(v => !v)} aria-label="Mở menu">
-            {mobileOpen ? '✕' : '☰'}
+    <div className="sr-shell">
+      <VinaRowDetailHost />
+      <header className="nav vc-topbar">
+        <div className="nav-left vc-topbar-left">
+          <button
+            type="button"
+            className="nav-mobile-toggle"
+            onClick={() => setMobileOpen(v => !v)}
+            aria-label="Mở menu"
+            aria-expanded={mobileOpen}
+          >
+            {mobileOpen ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="18" y2="18" /></svg>
+            )}
           </button>
-          <button type="button" className="nav-sidebar-toggle" onClick={() => setSidebarCollapsed(v => !v)} title="Thu gọn / Mở rộng menu" aria-label="Thu gọn / Mở rộng menu">
-            {sidebarCollapsed ? '☰' : '⇄'}
+          <button
+            type="button"
+            className="nav-sidebar-toggle"
+            onClick={() => setSidebarCollapsed(v => !v)}
+            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          >
+            {sidebarCollapsed ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></svg>
+            )}
           </button>
+          <VinaAppSwitcherButton />
           <Link to="/" className="brand" style={{ textDecoration: 'none' }}>
             <span className="brand-badge">SR</span>
             <span>MiniShowroom</span>
@@ -182,6 +210,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         </div>
 
         <div className="nav-right">
+          <VinaNotifBell />
           <VinaLanguageSwitcher />
           <div className="nav-org">
             <select aria-label="Chuyển Showroom" value={orgState?.currentApiKey || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
@@ -193,39 +222,52 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
             <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
               {`${session?.name || session?.email || 'Tài khoản'}`}
             </button>
-            <button type="button" className="btn sm nav-sso" onClick={onLogout}>Đăng xuất</button>
+            <button type="button" className="btn sm gray" onClick={onLogout}>Đăng xuất</button>
           </div>
         </div>
       </header>
 
       <div className="sr-body">
         {mobileOpen && <div className="sr-backdrop" onClick={() => setMobileOpen(false)} />}
-        <aside className={`sr-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+        <aside className={`sr-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Điều hướng MiniShowroom">
           <div className="sr-sidebar-head">
             <span className="sr-sidebar-title">Menu chức năng</span>
             <button type="button" className="btn xs gray sr-mobile-only" onClick={() => setMobileOpen(false)}>Đóng</button>
           </div>
 
           <div className="sr-sidebar-search">
-            <input placeholder="Lọc chức năng / Master…" value={navSearch} onChange={e => setNavSearch(e.target.value)} />
+            <input placeholder="Lọc nhanh menu…" value={navSearch} onChange={e => setNavSearch(e.target.value)} aria-label="Lọc nhanh menu" />
           </div>
 
-          <div className="sr-subnav">
+          <nav className="sr-subnav">
             {groupedNav.map(grp => {
-              const isOpen = Boolean(navSearch.trim()) || openGroups.includes(grp.group)
+              const isOpen = Boolean(navSearch.trim()) || Boolean(openGroups[grp.group])
               return (
-                <div key={grp.group}>
+                <div key={grp.group} className="sr-nav-group-wrap">
                   <button
                     type="button"
-                    className="sr-nav-group sr-nav-group-btn"
+                    className={`sr-nav-group sr-nav-group-btn${isOpen ? ' is-open' : ''}`}
                     aria-expanded={isOpen}
                     onClick={() => toggleGroup(grp.group)}
                   >
-                    <span>{grp.group}</span>
-                    <span>{isOpen ? '▾' : '▸'}</span>
+                    <span className="sr-nav-group-label">{grp.group}</span>
+                    <span className="sr-nav-group-chev" aria-hidden="true">
+                      {isOpen ? (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                      ) : (
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+                      )}
+                    </span>
                   </button>
                   {isOpen && grp.items.map(item => (
-                    <NavLink key={item.path} to={item.path} end={item.path === '/'} className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`} title={item.label}>
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      end={item.path === '/'}
+                      onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`}
+                      title={item.label}
+                    >
                       <span className="sr-sublink-dot" />
                       <span>{item.label}</span>
                     </NavLink>
@@ -233,18 +275,15 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
                 </div>
               )
             })}
-          </div>
+          </nav>
 
           <div className="sr-sidebar-foot">
-            <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
-              ← Cổng ứng dụng
-            </a>
             <button
               type="button"
               className="btn xs ghost"
               onClick={() => { setMobileOpen(false); setConsentOpen(true) }}
             >
-              Riêng tư NĐ 13
+              Riêng tư NĐ 13/2023
             </button>
           </div>
         </aside>
@@ -405,7 +444,6 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
           }
         }}
       />
-    </div>
     </div>
   )
 }
