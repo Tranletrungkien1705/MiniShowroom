@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function PlateRegistrationPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [deals, setDeals] = useState([])
   const [q, setQ] = useState('')
   const [loading, setLoading] = useState(true)
@@ -81,12 +82,12 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
   const missingPlate = deals.filter(d => !d.licensePlate).length
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>B6 · Thanh toán Đủ &amp; Đăng ký Biển số TT79 (Kế toán)</h1>
           <div className="muted" style={{ fontSize: 12.5 }}>
-            Kiểm tra tất toán công nợ, xuất hóa đơn ĐT TT78, nộp lệ phí trước bạ (LPTB) và cập nhật Biển số đăng ký xe
+            Bấm vào hồ sơ xe để mở trang chi tiết Bảng kê LPTB, Lộ trình Đăng kiểm · Bấm biển TT79 · Cavet và cập nhật trạng thái
           </div>
         </div>
         <div className="sp" />
@@ -130,8 +131,10 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
             </thead>
             <tbody>
               {deals.map(d => (
-                <tr key={d.id}>
-                  <td><strong>{d.code}</strong></td>
+                <tr key={d.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/plate-registration/${d.id}`)}>
+                  <td>
+                    <Link to={`/plate-registration/${d.id}`} onClick={e => e.stopPropagation()}><strong>{d.code}</strong></Link>
+                  </td>
                   <td><strong>{d.buyerName || d.leadName}</strong><div className="muted" style={{ fontSize: 11 }}>{d.buyerPhone}</div></td>
                   <td>{d.modelName}<div className="muted" style={{ fontSize: 11 }}>{d.vin || 'Chưa gán VIN'}</div></td>
                   <td className="right">{fmtMoney(d.totalPayable)}</td>
@@ -142,12 +145,13 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
                   <td>{d.einvoiceNo ? <span className="pill">{d.einvoiceNo}</span> : <span className="muted">Chưa xuất</span>}</td>
                   <td>{d.licensePlate ? <Badge text={d.licensePlate} css="success" /> : <Badge text="Chờ bấm biển" css="warning" />}</td>
                   <td><Badge text={d.statusText} css={d.statusCss} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <div className="actions">
+                      <Link className="btn xs" to={`/plate-registration/${d.id}`}>Chi tiết →</Link>
                       {d.remaining > 0 && (
-                        <button type="button" className="btn xs warning" onClick={() => quickCollectRemaining(d)}>Thu đủ &amp; Đối soát</button>
+                        <button type="button" className="btn xs warn" onClick={() => quickCollectRemaining(d)}>Thu đủ &amp; Đối soát</button>
                       )}
-                      <button type="button" className="btn xs" onClick={() => openPlate(d)}>
+                      <button type="button" className="btn xs ghost" onClick={() => openPlate(d)}>
                         {d.licensePlate ? 'Sửa Biển số' : 'Cập nhật Biển số'}
                       </button>
                       <Link className="btn xs ghost" to={`/handover/${d.id}`}>Lễ Giao xe →</Link>
@@ -180,6 +184,6 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   )
 }

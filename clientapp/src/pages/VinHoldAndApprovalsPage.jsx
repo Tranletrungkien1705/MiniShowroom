@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [tab, setTab] = useState('vin-hold')
   const [vehicles, setVehicles] = useState([])
   const [deals, setDeals] = useState([])
@@ -111,12 +113,12 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
   }
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>B3 · Giữ chỗ VIN 48h &amp; Duyệt Giảm giá Showroom (Giám đốc SR)</h1>
           <div className="muted" style={{ fontSize: 12.5 }}>
-            Giữ chỗ số khung VIN tối đa 48 giờ cho khách hàng tiềm năng &amp; duyệt báo giá vượt ngưỡng TVBH (&gt;5% TPKD / &gt;10% Giám đốc SR)
+            Bấm vào số VIN để mở không gian chi tiết (Đồng hồ đếm ngược 48h · Biên lợi nhuận · Chuỗi duyệt chiết khấu)
           </div>
         </div>
         <div className="sp" />
@@ -167,8 +169,11 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
             </thead>
             <tbody>
               {vehicles.filter(v => v.status !== 'Delivered').map(v => (
-                <tr key={v.id}>
-                  <td><strong>{v.vin}</strong><div className="muted" style={{ fontSize: 11 }}>Máy: {v.engineNo || '—'}</div></td>
+                <tr key={v.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/vin-hold/${v.id}`)}>
+                  <td>
+                    <Link to={`/vin-hold/${v.id}`} onClick={e => e.stopPropagation()}><strong>{v.vin}</strong></Link>
+                    <div className="muted" style={{ fontSize: 11 }}>Máy: {v.engineNo || '—'}</div>
+                  </td>
                   <td><strong>{v.modelName}</strong><div className="muted" style={{ fontSize: 11 }}>{v.modelCode} · {v.exteriorColor}</div></td>
                   <td>{v.branchCode} · <span className="muted">{v.warehouseZone}</span></td>
                   <td>{fmtDate(v.arrivalDate)}</td>
@@ -179,12 +184,13 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
                     <div>{v.reservedDealCode ? <span className="pill">{v.reservedDealCode}</span> : '—'}</div>
                     <div className="muted" style={{ fontSize: 11.5 }}>{v.note || ''}</div>
                   </td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <div className="actions">
+                      <Link className="btn xs" to={`/vin-hold/${v.id}`}>Chi tiết →</Link>
                       {v.status === 'Reserved' ? (
                         <button type="button" className="btn xs danger" onClick={() => handleRelease(v)}>Nhả giữ chỗ</button>
                       ) : (v.status === 'InStock' || v.status === 'ReadyForDelivery') ? (
-                        <button type="button" className="btn xs" onClick={() => { setHoldTarget(v); setHoldDealId(deals[0]?.id ? String(deals[0].id) : ''); setHoldNote('') }}>
+                        <button type="button" className="btn xs ghost" onClick={() => { setHoldTarget(v); setHoldDealId(deals[0]?.id ? String(deals[0].id) : ''); setHoldNote('') }}>
                           Giữ chỗ 48h
                         </button>
                       ) : null}
@@ -216,8 +222,11 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
             <tbody>
               {quotes.length === 0 && <tr><td colSpan={9} className="muted" style={{ padding: 20 }}>Không có báo giá nào đang chờ phê duyệt giảm giá.</td></tr>}
               {quotes.map(q => (
-                <tr key={q.id}>
-                  <td><strong>{q.quoteNo}</strong><div className="muted" style={{ fontSize: 11 }}>{q.salesPerson || 'TVBH'}</div></td>
+                <tr key={q.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/quotations/${q.id}`)}>
+                  <td>
+                    <Link to={`/quotations/${q.id}`} onClick={e => e.stopPropagation()}><strong>{q.quoteNo}</strong></Link>
+                    <div className="muted" style={{ fontSize: 11 }}>{q.salesPerson || 'TVBH'}</div>
+                  </td>
                   <td><strong>{q.customerName}</strong><div className="muted" style={{ fontSize: 11 }}>{q.customerPhone}</div></td>
                   <td>{q.modelName}</td>
                   <td className="right">{fmtMoney(q.vehicleListPrice)}</td>
@@ -225,8 +234,9 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
                   <td className="right"><strong>{fmtMoney(q.rollingEstimateTotal)}</strong></td>
                   <td><Badge text={q.approvalTier} css="warning" /></td>
                   <td><Badge text={q.approvalStatus} css="warning" /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <div className="actions">
+                      <Link className="btn xs" to={`/quotations/${q.id}`}>Chi tiết →</Link>
                       <button type="button" className="btn xs teal" onClick={() => handleApproveQuote(q)}>Duyệt giảm giá</button>
                       <button type="button" className="btn xs danger" onClick={() => setRejectTarget(q)}>Từ chối</button>
                     </div>
@@ -276,6 +286,6 @@ export default function VinHoldAndApprovalsPage({ orgVersion, notify }) {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   )
 }

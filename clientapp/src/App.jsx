@@ -27,11 +27,15 @@ import MasterDataPage from './pages/MasterDataPage'
 import QuotationsPage from './pages/QuotationsPage'
 import QuotationDetailPage from './pages/QuotationDetailPage'
 import PaymentsPage from './pages/PaymentsPage'
+import ShowroomPaymentDetailPage from './pages/ShowroomPaymentDetailPage'
 import LoansPage from './pages/LoansPage'
+import LoanDetailPage from './pages/LoanDetailPage'
 import SystemIntegrationsPage from './pages/SystemIntegrationsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
 import VinHoldAndApprovalsPage from './pages/VinHoldAndApprovalsPage'
+import VinHoldDetailPage from './pages/VinHoldDetailPage'
 import PlateRegistrationPage from './pages/PlateRegistrationPage'
+import PlateRegistrationDetailPage from './pages/PlateRegistrationDetailPage'
 
 const TIER_1 = 'Tiếp khách & Báo giá'
 const TIER_2 = 'Giữ xe & Giao xe'
@@ -105,9 +109,13 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     if (session?.name) setCName(session.name)
   }, [session?.email, session?.name])
 
+  const normalizedPath = location.pathname.startsWith('/vin-hold/')
+    ? `/vin-hold-approvals${location.pathname.slice('/vin-hold'.length)}`
+    : location.pathname
+
   const currentItem = NAV_ITEMS.find(n =>
-    n.path === location.pathname ||
-    (n.path !== '/' && location.pathname.startsWith(`${n.path}/`))
+    n.path === normalizedPath ||
+    (n.path !== '/' && normalizedPath.startsWith(`${n.path}/`))
   ) || NAV_ITEMS[0]
 
   const canExport = !EXPORT_EXCLUDED_PATHS.includes(location.pathname) &&
@@ -176,7 +184,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         brandMark="SR"
         onBrandClick={() => navigate('/')}
         groups={topbarGroups}
-        activePath={location.pathname}
+        activePath={normalizedPath}
         onNavigate={(item) => { if (item?.to) navigate(item.to) }}
         showAppSwitcher={true}
         rightSlot={
@@ -499,12 +507,17 @@ export default function App() {
           <Route path="quotations/new" element={<QuotationDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="quotations/:id" element={<QuotationDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="vin-hold-approvals" element={<VinHoldAndApprovalsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="vin-hold-approvals/:id" element={<VinHoldDetailPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="vin-hold/:id" element={<VinHoldDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="deals" element={<DealsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="deals/new" element={<DealDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="deals/:id" element={<DealDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="payments" element={<PaymentsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="payments/:id" element={<ShowroomPaymentDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="loans/:id" element={<LoanDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="plate-registration/:id" element={<PlateRegistrationDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />

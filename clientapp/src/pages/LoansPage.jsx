@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
@@ -9,6 +10,7 @@ const LOAN_CSS = {
 }
 
 export default function LoansPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
@@ -77,11 +79,11 @@ export default function LoansPage({ orgVersion, notify }) {
   }
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Hồ sơ Tín dụng &amp; Bảo lãnh Ngân hàng (Bank Loan Workflow)</h1>
-          <div className="muted" style={{ fontSize: 12.5 }}>Submitted → Appraised → GuaranteeIssued (tự mở khóa BankDisbursementCleared trên PDI) → Disbursed (tự sinh Phiếu thu giải ngân)</div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Bấm vào hồ sơ vay để mở trang chi tiết (Lịch trả góp dự kiến · Thẩm định · Cấp Bảo lãnh · Giải ngân)</div>
         </div>
         <div className="sp" />
         <select style={{ maxWidth: 175 }} value={status} onChange={e => { setPage(1); setStatus(e.target.value) }}>
@@ -116,8 +118,10 @@ export default function LoansPage({ orgVersion, notify }) {
           </thead>
           <tbody>
             {rows.map(r => (
-              <tr key={r.id}>
-                <td><strong>{r.loanNo}</strong></td>
+              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/loans/${r.id}`)}>
+                <td>
+                  <Link to={`/loans/${r.id}`} onClick={e => e.stopPropagation()}><strong>{r.loanNo}</strong></Link>
+                </td>
                 <td><span className="pill">{r.dealCode}</span> <strong>{r.customerName}</strong></td>
                 <td>{r.bankName}</td>
                 <td className="right"><strong>{fmtMoney(r.loanAmount)}</strong></td>
@@ -125,11 +129,12 @@ export default function LoansPage({ orgVersion, notify }) {
                 <td>{r.guaranteeNo || '—'}</td>
                 <td><Badge text={r.status} css={LOAN_CSS[r.status] || 'secondary'} /></td>
                 <td>{fmtDateTime(r.createdAt)}</td>
-                <td className="right">
+                <td className="right" onClick={e => e.stopPropagation()}>
                   <div className="actions">
+                    <Link className="btn xs" to={`/loans/${r.id}`}>Chi tiết →</Link>
                     {r.status === 'Submitted' && <button className="btn ghost xs" onClick={() => setActModal({ id: r.id, loanNo: r.loanNo, status: 'Appraised', guaranteeNo: '', rejectReason: '' })}>Thẩm định</button>}
                     {(r.status === 'Submitted' || r.status === 'Appraised') && <button className="btn teal xs" onClick={() => setActModal({ id: r.id, loanNo: r.loanNo, status: 'GuaranteeIssued', guaranteeNo: `BL-${r.bankCode}-${r.dealCode}`, rejectReason: '' })}>Cấp Bảo lãnh</button>}
-                    {(r.status === 'GuaranteeIssued' || r.status === 'Appraised') && <button className="btn xs" onClick={() => setActModal({ id: r.id, loanNo: r.loanNo, status: 'Disbursed', guaranteeNo: r.guaranteeNo || `BL-${r.dealCode}`, rejectReason: '' })}>Giải ngân</button>}
+                    {(r.status === 'GuaranteeIssued' || r.status === 'Appraised') && <button className="btn ghost xs" onClick={() => setActModal({ id: r.id, loanNo: r.loanNo, status: 'Disbursed', guaranteeNo: r.guaranteeNo || `BL-${r.dealCode}`, rejectReason: '' })}>Giải ngân</button>}
                     {r.status !== 'Disbursed' && r.status !== 'Rejected' && <button className="btn danger xs" onClick={() => setActModal({ id: r.id, loanNo: r.loanNo, status: 'Rejected', guaranteeNo: '', rejectReason: '' })}>Từ chối</button>}
                   </div>
                 </td>
@@ -197,6 +202,6 @@ export default function LoansPage({ orgVersion, notify }) {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   )
 }

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function PaymentsPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
@@ -69,11 +71,11 @@ export default function PaymentsPage({ orgVersion, notify }) {
   }
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Phiếu thu &amp; Đối soát Ngân hàng (Payment Receipts)</h1>
-          <div className="muted" style={{ fontSize: 12.5 }}>Thu cọc giữ xe, tiền đối ứng, giải ngân NH, bù trừ Trade-in — đối soát Verified tự động mở khóa DepositCleared trên PDI</div>
+          <div className="muted" style={{ fontSize: 12.5 }}>Bấm vào phiếu thu để mở biên lai chi tiết, in/xuất PDF, VietQR và đối soát mở khóa DepositCleared trên PDI</div>
         </div>
         <div className="sp" />
         <select style={{ maxWidth: 165 }} value={receiptType} onChange={e => { setPage(1); setReceiptType(e.target.value) }}>
@@ -109,8 +111,10 @@ export default function PaymentsPage({ orgVersion, notify }) {
           </thead>
           <tbody>
             {rows.map(r => (
-              <tr key={r.id}>
-                <td><strong>{r.receiptNo}</strong></td>
+              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/payments/${r.id}`)}>
+                <td>
+                  <Link to={`/payments/${r.id}`} onClick={e => e.stopPropagation()}><strong>{r.receiptNo}</strong></Link>
+                </td>
                 <td><span className="pill">{r.dealCode}</span></td>
                 <td>{r.customerName}</td>
                 <td><Badge text={r.receiptType} css={r.receiptType === 'Refund' ? 'danger' : 'primary'} /></td>
@@ -119,12 +123,15 @@ export default function PaymentsPage({ orgVersion, notify }) {
                 <td className="right"><strong>{fmtMoney(r.amount)}</strong></td>
                 <td><Badge text={r.verificationStatus} css={r.verificationStatus === 'Verified' ? 'success' : 'warning'} /></td>
                 <td>{fmtDateTime(r.createdAt)}</td>
-                <td className="right">
-                  {r.verificationStatus !== 'Verified' ? (
-                    <button className="btn xs" onClick={() => verify(r)}>Xác nhận tiền về</button>
-                  ) : (
-                    <span className="muted" style={{ fontSize: 11.5 }}>{r.verifiedBy || 'Kế toán'}</span>
-                  )}
+                <td className="right" onClick={e => e.stopPropagation()}>
+                  <div className="actions">
+                    <Link className="btn xs" to={`/payments/${r.id}`}>Chi tiết →</Link>
+                    {r.verificationStatus !== 'Verified' ? (
+                      <button className="btn ghost xs" onClick={() => verify(r)}>Xác nhận tiền về</button>
+                    ) : (
+                      <span className="muted" style={{ fontSize: 11.5 }}>{r.verifiedBy || 'Kế toán'}</span>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -193,6 +200,6 @@ export default function PaymentsPage({ orgVersion, notify }) {
           </form>
         </Modal>
       )}
-    </>
+    </div>
   )
 }
