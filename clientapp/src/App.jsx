@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Routes, Route, NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, setClientApiKey } from './api'
 import { Flash, Modal, Toast } from './components/Common'
 import {
-  VinaAppSwitcherButton,
   VinaNotifBell,
   VinaRowDetailHost,
   VinaLanguageSwitcher
 } from './vinacore-ui/index.js'
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx'
 import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext.jsx'
@@ -34,41 +34,41 @@ import VinHoldAndApprovalsPage from './pages/VinHoldAndApprovalsPage'
 import PlateRegistrationPage from './pages/PlateRegistrationPage'
 
 const TIER_1 = 'Tiếp khách & Báo giá'
-const TIER_2 = 'Giữ xe, Đặt cọc & Giao xe'
+const TIER_2 = 'Giữ xe & Giao xe'
 const TIER_3 = 'Vay, Biển số & Báo cáo'
 const TIER_4 = 'Danh mục & Hệ thống'
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Tổng quan bán hàng', group: TIER_1 },
-  { path: '/leads', label: 'Khách đến showroom', group: TIER_1 },
-  { path: '/test-drives', label: 'Lịch lái thử', group: TIER_1 },
-  { path: '/quotations', label: 'Báo giá lăn bánh', group: TIER_1 },
-  { path: '/calculator', label: 'So sánh trả góp', group: TIER_1 },
+  { path: '/', label: 'Tổng quan bán hàng', group: TIER_1, groupId: 'leads' },
+  { path: '/leads', label: 'Khách đến showroom', group: TIER_1, groupId: 'leads' },
+  { path: '/test-drives', label: 'Lịch lái thử', group: TIER_1, groupId: 'leads' },
+  { path: '/quotations', label: 'Báo giá lăn bánh', group: TIER_1, groupId: 'leads' },
+  { path: '/calculator', label: 'So sánh trả góp', group: TIER_1, groupId: 'leads' },
 
-  { path: '/vin-hold-approvals', label: 'Giữ xe 48h & Duyệt giảm giá', group: TIER_2 },
-  { path: '/deals', label: 'Đơn hàng & Hợp đồng', group: TIER_2 },
-  { path: '/payments', label: 'Thu tiền & Mã QR', group: TIER_2 },
-  { path: '/handover', label: 'Đổi xe, Phụ kiện & Kiểm tra giao xe', group: TIER_2 },
+  { path: '/vin-hold-approvals', label: 'Giữ xe 48h & Duyệt giảm giá', group: TIER_2, groupId: 'deals' },
+  { path: '/deals', label: 'Đơn hàng & Hợp đồng', group: TIER_2, groupId: 'deals' },
+  { path: '/payments', label: 'Thu tiền & Mã QR', group: TIER_2, groupId: 'deals' },
+  { path: '/handover', label: 'Đổi xe, Phụ kiện & Kiểm tra giao xe', group: TIER_2, groupId: 'deals' },
 
-  { path: '/loans', label: 'Hồ sơ vay ngân hàng', group: TIER_3 },
-  { path: '/plate-registration', label: 'Thanh toán & Đăng ký biển số', group: TIER_3 },
-  { path: '/reports', label: 'Báo cáo tồn kho & kinh doanh', group: TIER_3 },
+  { path: '/loans', label: 'Hồ sơ vay ngân hàng', group: TIER_3, groupId: 'finance' },
+  { path: '/plate-registration', label: 'Thanh toán & Đăng ký biển số', group: TIER_3, groupId: 'finance' },
+  { path: '/reports', label: 'Báo cáo tồn kho & kinh doanh', group: TIER_3, groupId: 'finance' },
 
-  { path: '/models', label: 'Mẫu xe & Thông số', group: TIER_4 },
-  { path: '/masters/vehicles', label: 'Kho xe thực tế', group: TIER_4 },
-  { path: '/masters/branches', label: 'Chi nhánh Showroom', group: TIER_4 },
-  { path: '/masters/consultants', label: 'Tư vấn Bán hàng', group: TIER_4 },
-  { path: '/masters/demo-vehicles', label: 'Đội xe Lái thử (Demo)', group: TIER_4 },
-  { path: '/masters/customers', label: 'Danh sách khách hàng', group: TIER_4 },
-  { path: '/masters/tax-rules', label: 'Thuế trước bạ & Phí biển số', group: TIER_4 },
-  { path: '/masters/accessories', label: 'Gói phụ kiện', group: TIER_4 },
-  { path: '/masters/promotions', label: 'Khuyến mãi & Ngân sách', group: TIER_4 },
-  { path: '/masters/banks', label: 'Ngân hàng Đối tác', group: TIER_4 },
-  { path: '/masters/reason-codes', label: 'Mã Lý do Mất khách/Hủy', group: TIER_4 },
-  { path: '/masters/trade-ins', label: 'Thẩm định Xe cũ (Trade-in)', group: TIER_4 },
-  { path: '/orgs', label: 'Quản lý showroom', group: TIER_4 },
-  { path: '/system/integrations', label: 'Đồng bộ hệ thống ngoài', group: TIER_4 },
-  { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4 }
+  { path: '/models', label: 'Mẫu xe & Thông số', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/vehicles', label: 'Kho xe thực tế', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/branches', label: 'Chi nhánh Showroom', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/consultants', label: 'Tư vấn Bán hàng', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/demo-vehicles', label: 'Đội xe Lái thử (Demo)', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/customers', label: 'Danh sách khách hàng', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/tax-rules', label: 'Thuế trước bạ & Phí biển số', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/accessories', label: 'Gói phụ kiện', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/promotions', label: 'Khuyến mãi & Ngân sách', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/banks', label: 'Ngân hàng Đối tác', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/reason-codes', label: 'Mã Lý do Mất khách/Hủy', group: TIER_4, groupId: 'masters' },
+  { path: '/masters/trade-ins', label: 'Thẩm định Xe cũ (Trade-in)', group: TIER_4, groupId: 'masters' },
+  { path: '/orgs', label: 'Quản lý showroom', group: TIER_4, groupId: 'masters' },
+  { path: '/system/integrations', label: 'Đồng bộ hệ thống ngoài', group: TIER_4, groupId: 'masters' },
+  { path: '/system/audit', label: 'Nhật ký Kiểm toán', group: TIER_4, groupId: 'masters' }
 ]
 
 // Non-tabular screens: never show page-level export buttons, even if a stale exportConfig exists.
@@ -77,9 +77,6 @@ const EXPORT_EXCLUDED_PATHS = ['/', '/calculator', '/orgs']
 function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const { exportConfig } = useVinaPageExportContext()
   const [exportBusy, setExportBusy] = useState('')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [navSearch, setNavSearch] = useState('')
   const [err, setErr] = useState('')
   const [accountOpen, setAccountOpen] = useState(false)
   const [consentOpen, setConsentOpen] = useState(false)
@@ -92,11 +89,9 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const navigate = useNavigate()
   const location = useLocation()
 
-  useEffect(() => { setMobileOpen(false) }, [location.pathname])
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
-        setMobileOpen(false)
         setAccountOpen(false)
         setConsentOpen(false)
       }
@@ -115,25 +110,26 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     (n.path !== '/' && location.pathname.startsWith(`${n.path}/`))
   ) || NAV_ITEMS[0]
 
-  const [openGroups, setOpenGroups] = useState({})
-  const toggleGroup = (g) => setOpenGroups(prev => ({ ...prev, [g]: !prev[g] }))
-
   const canExport = !EXPORT_EXCLUDED_PATHS.includes(location.pathname) &&
     Boolean(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
 
-  const groupedNav = useMemo(() => {
-    const kw = navSearch.trim().toLowerCase()
-    const filtered = kw
-      ? NAV_ITEMS.filter(i => i.label.toLowerCase().includes(kw) || i.group.toLowerCase().includes(kw))
-      : NAV_ITEMS
+  const topbarGroups = useMemo(() => {
     const groups = []
-    for (const item of filtered) {
-      let g = groups.find(x => x.group === item.group)
-      if (!g) { g = { group: item.group, items: [] }; groups.push(g) }
-      g.items.push(item)
+    for (const item of NAV_ITEMS) {
+      let g = groups.find(x => x.id === item.groupId)
+      if (!g) {
+        g = { id: item.groupId, label: item.group, items: [] }
+        groups.push(g)
+      }
+      g.items.push({
+        id: item.path,
+        label: item.label,
+        to: item.path,
+        end: item.path === '/'
+      })
     }
     return groups
-  }, [navSearch])
+  }, [])
 
   const handleScreenExport = async (kind) => {
     if (exportBusy) return
@@ -172,170 +168,79 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`
 
   return (
-    <div className="sr-shell">
+    <div className="vsky-shell sr-shell">
       <VinaRowDetailHost />
-      <header className="nav vc-topbar">
-        <div className="nav-left vc-topbar-left">
-          <button
-            type="button"
-            className="nav-mobile-toggle"
-            onClick={() => setMobileOpen(v => !v)}
-            aria-label="Mở menu"
-            aria-expanded={mobileOpen}
-          >
-            {mobileOpen ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="18" y2="18" /></svg>
-            )}
-          </button>
-          <button
-            type="button"
-            className="nav-sidebar-toggle"
-            onClick={() => setSidebarCollapsed(v => !v)}
-            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-          >
-            {sidebarCollapsed ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></svg>
-            )}
-          </button>
-          <VinaAppSwitcherButton />
-          <Link to="/" className="brand" style={{ textDecoration: 'none' }}>
-            <span className="brand-badge">SR</span>
-            <span>MiniShowroom</span>
-          </Link>
-        </div>
-
-        <div className="sr-top-context">
-          <span className="sr-top-crumb-group">{currentItem.group}</span>
-          <span className="sr-top-crumb-sep">/</span>
-          <span className="sr-top-crumb-title">{currentItem.label}</span>
-        </div>
-
-        <div className="nav-right">
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-          <div className="nav-org">
-            <select aria-label="Chuyển Showroom" value={orgState?.currentApiKey || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
-              {(orgState?.items || []).map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
-              <option value="__manage__">+ Quản lý Showroom…</option>
-            </select>
-          </div>
-          <div className="nav-exports">
+      <VinaSkyTopbar
+        brandName="MiniShowroom"
+        brandSub=""
+        brandMark="SR"
+        onBrandClick={() => navigate('/')}
+        groups={topbarGroups}
+        activePath={location.pathname}
+        onNavigate={(item) => { if (item?.to) navigate(item.to) }}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
+            <div className="nav-org">
+              <select aria-label="Chuyển Showroom" value={orgState?.currentApiKey || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
+                {(orgState?.items || []).map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
+                <option value="__manage__">+ Quản lý Showroom…</option>
+              </select>
+            </div>
             <button type="button" className="btn sm nav-sso" onClick={() => setAccountOpen(true)}>
               {`${session?.name || session?.email || 'Tài khoản'}`}
             </button>
-            <button type="button" className="btn sm gray" onClick={onLogout}>Đăng xuất</button>
+            <button type="button" className="btn sm gray sr-logout-btn" onClick={onLogout}>Đăng xuất</button>
+          </>
+        }
+      />
+
+      <main className="vsky-main">
+        <div className="sr-subbar">
+          <div className="sr-breadcrumb">
+            <span>{currentItem.group}</span>
+            <span>/</span>
+            <strong>{currentItem.label}</strong>
           </div>
-        </div>
-      </header>
-
-      <div className="sr-body">
-        {mobileOpen && <div className="sr-backdrop" onClick={() => setMobileOpen(false)} />}
-        <aside className={`sr-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Điều hướng MiniShowroom">
-          <div className="sr-sidebar-head">
-            <span className="sr-sidebar-title">Menu chức năng</span>
-            <button type="button" className="btn xs gray sr-mobile-only" onClick={() => setMobileOpen(false)}>Đóng</button>
-          </div>
-
-          <div className="sr-sidebar-search">
-            <input placeholder="Lọc nhanh menu…" value={navSearch} onChange={e => setNavSearch(e.target.value)} aria-label="Lọc nhanh menu" />
-          </div>
-
-          <nav className="sr-subnav">
-            {groupedNav.map(grp => {
-              const isOpen = Boolean(navSearch.trim()) || Boolean(openGroups[grp.group])
-              return (
-                <div key={grp.group} className="sr-nav-group-wrap">
-                  <button
-                    type="button"
-                    className={`sr-nav-group sr-nav-group-btn${isOpen ? ' is-open' : ''}`}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleGroup(grp.group)}
-                  >
-                    <span className="sr-nav-group-label">{grp.group}</span>
-                    <span className="sr-nav-group-chev" aria-hidden="true">
-                      {isOpen ? (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-                      ) : (
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-                      )}
-                    </span>
-                  </button>
-                  {isOpen && grp.items.map(item => (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      end={item.path === '/'}
-                      onClick={() => setMobileOpen(false)}
-                      className={({ isActive }) => `sr-sublink ${isActive ? 'active' : ''}`}
-                      title={item.label}
-                    >
-                      <span className="sr-sublink-dot" />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              )
-            })}
-          </nav>
-
-          <div className="sr-sidebar-foot">
-            <button
-              type="button"
-              className="btn xs ghost"
-              onClick={() => { setMobileOpen(false); setConsentOpen(true) }}
-            >
+          <div className="actions">
+            {canExport && exportConfig?.onExportExcel && (
+              <button
+                type="button"
+                className="btn xs nav-export"
+                disabled={!!exportBusy}
+                onClick={() => handleScreenExport('xlsx')}
+                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
+              >
+                {exportBusy === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
+              </button>
+            )}
+            {canExport && exportConfig?.onExportPdf && (
+              <button
+                type="button"
+                className="btn xs nav-export-pdf"
+                disabled={!!exportBusy}
+                onClick={() => handleScreenExport('pdf')}
+                title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
+              >
+                {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
+              </button>
+            )}
+            <Link className="btn xs ghost" to="/reports">Báo cáo</Link>
+            <Link className="btn xs ghost" to="/handover">Hóa đơn & Kiểm tra giao xe</Link>
+            <Link className="btn xs ghost" to="/masters/vehicles">Kho xe</Link>
+            <button type="button" className="btn xs ghost" onClick={() => setConsentOpen(true)}>
               Riêng tư NĐ 13/2023
             </button>
           </div>
-        </aside>
-
-        <div className="sr-main">
-          <div className="sr-subbar">
-            <div className="sr-breadcrumb">
-              <span>{currentItem.group}</span>
-              <span>/</span>
-              <strong>{currentItem.label}</strong>
-            </div>
-            <div className="actions">
-              {canExport && exportConfig?.onExportExcel && (
-                <button
-                  type="button"
-                  className="btn xs nav-export"
-                  disabled={!!exportBusy}
-                  onClick={() => handleScreenExport('xlsx')}
-                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || currentItem.label}`}
-                >
-                  {exportBusy === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
-                </button>
-              )}
-              {canExport && exportConfig?.onExportPdf && (
-                <button
-                  type="button"
-                  className="btn xs nav-export-pdf"
-                  disabled={!!exportBusy}
-                  onClick={() => handleScreenExport('pdf')}
-                  title={`In / Tải PDF · ${exportConfig?.title || currentItem.label}`}
-                >
-                  {exportBusy === 'pdf' ? 'Đang tạo PDF…' : 'In / Tải PDF'}
-                </button>
-              )}
-              <Link className="btn xs ghost" to="/reports">Báo cáo</Link>
-              <Link className="btn xs ghost" to="/handover">Hóa đơn & Kiểm tra giao xe</Link>
-              <Link className="btn xs ghost" to="/masters/vehicles">Kho xe</Link>
-            </div>
-          </div>
-
-          <main className="wrap">
-            {err && <Flash msg={{ ok: false, text: err }} />}
-            <Outlet />
-          </main>
         </div>
-      </div>
+
+        <div className="wrap">
+          {err && <Flash msg={{ ok: false, text: err }} />}
+          <Outlet />
+        </div>
+      </main>
 
       <Toast toast={toast} />
 
