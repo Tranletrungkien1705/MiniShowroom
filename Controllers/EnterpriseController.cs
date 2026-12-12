@@ -250,6 +250,13 @@ public class EnterpriseController(IEnterpriseShowroomService entSvc, IShowroomEx
     public async Task<IActionResult> ListQuotations([FromQuery] string? status = null, [FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await entSvc.ListQuotationsAsync(status, q, page, pageSize));
 
+    [HttpGet("quotations/{id:int}")]
+    public async Task<IActionResult> GetQuotation(int id)
+    {
+        var q = await entSvc.GetQuotationByIdAsync(id);
+        return q is null ? NotFound(new { error = "Không tìm thấy báo giá." }) : Ok(q);
+    }
+
     [HttpPost("quotations")]
     public async Task<IActionResult> CreateQuotation([FromBody] CreateQuotationReq r)
     {

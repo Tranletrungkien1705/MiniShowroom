@@ -196,7 +196,7 @@ export default function LeadDetailPage({ orgVersion, notify }) {
                 <tbody>
                   {d.deals.map(dl => (
                     <tr key={dl.id}>
-                      <td><Link to={`/deals?open=${dl.id}`}><strong>{dl.code}</strong></Link></td>
+                      <td><Link to={`/deals/${dl.id}`}><strong>{dl.code}</strong></Link></td>
                       <td>{dl.modelName}</td>
                       <td className="right">{fmtMoney(dl.totalPayable)}</td>
                       <td className="right"><Badge text={dl.statusText} css={dl.statusCss} /></td>

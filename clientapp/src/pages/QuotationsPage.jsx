@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
-import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/components/VinaImageUploader.jsx'
+import { Badge, Flash, Pagination } from '../components/Common'
+import { VinaAvatar } from '../vinacore-ui/components/VinaImageUploader.jsx'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const STATUS_BADGE = {
@@ -10,6 +11,7 @@ const STATUS_BADGE = {
 }
 
 export default function QuotationsPage({ orgVersion, notify }) {
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
@@ -18,12 +20,7 @@ export default function QuotationsPage({ orgVersion, notify }) {
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
   const [err, setErr] = useState('')
-  const [createOpen, setCreateOpen] = useState(false)
-  const [rejectTarget, setRejectTarget] = useState(null)
-  const [rejectReason, setRejectReason] = useState('')
-  const [leads, setLeads] = useState([])
   const [models, setModels] = useState([])
-  const [form, setForm] = useState({ leadId: '', modelId: '', discountAmount: 15000000, accessoriesAmount: 10000000, provinceCode: 'HN', branchCode: 'SR-HN-01', salesPerson: 'Sale Hoa', note: '' })
 
   const load = async (pg = page, sz = pageSize) => {
     setErr('')
@@ -38,7 +35,6 @@ export default function QuotationsPage({ orgVersion, notify }) {
 
   useEffect(() => { load(page, pageSize) }, [status, page, pageSize, orgVersion])
   useEffect(() => {
-    api.leads(null, '', null).then(r => setLeads(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {})
     api.models(true).then(r => setModels(r.data || [])).catch(() => {})
   }, [orgVersion])
 
@@ -57,49 +53,25 @@ export default function QuotationsPage({ orgVersion, notify }) {
     }
   }, [rows, page, totalPages, total])
 
-  const handleCreate = async (e) => {
-    e.preventDefault()
+  const doAct = async (e, fn, msg) => {
+    e.stopPropagation()
     try {
-      const r = await api.createQuotation({
-        ...form,
-        leadId: Number(form.leadId),
-        modelId: Number(form.modelId),
-        discountAmount: Number(form.discountAmount) || 0,
-        accessoriesAmount: Number(form.accessoriesAmount) || 0
-      })
-      notify(true, `Đã lập Báo giá ${r.data.quoteNo} (CK ${r.data.discountPct}% · Cấp duyệt: ${r.data.approvalTier})`)
-      setCreateOpen(false)
-      load(1, pageSize)
-    } catch (ex) { notify(false, ex.message) }
-  }
-
-  const doAct = async (fn, msg) => {
-    try {
-      await fn()
+      const res = await fn()
       notify(true, msg)
+      if (res?.data?.dealId) {
+        navigate(`/deals/${res.data.dealId}`)
+        return
+      }
       load(page, pageSize)
     } catch (ex) { notify(false, ex.message) }
   }
-
-  const handleReject = async (e) => {
-    e.preventDefault()
-    try {
-      await api.rejectQuotation(rejectTarget.id, rejectReason)
-      notify(true, `Đã từ chối báo giá ${rejectTarget.quoteNo}`)
-      setRejectTarget(null); setRejectReason('')
-      load(page, pageSize)
-    } catch (ex) { notify(false, ex.message) }
-  }
-
-  const selModel = models.find(m => m.id === Number(form.modelId))
-  const previewDiscPct = selModel?.listPrice > 0 ? ((Number(form.discountAmount) || 0) * 100 / selModel.listPrice).toFixed(2) : 0
 
   return (
-    <>
+    <div data-no-row-detail="true">
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Báo giá Lăn bánh &amp; Kiểm soát Chiết khấu (&gt;5% / &gt;10%)</h1>
-          <div className="muted" style={{ fontSize: 12.5 }}>≤5% tự duyệt · &gt;5% trình Trưởng phòng KD · &gt;10% trình Giám đốc Showroom phê duyệt trước khi chốt Deal</div>
+          <div className="muted" style={{ fontSize: 12.5 }}>≤5% tự duyệt · &gt;5% trình Trưởng phòng KD · &gt;10% trình Giám đốc Showroom | Bấm vào dòng để mở không gian chi tiết 4 tab</div>
         </div>
         <div className="sp" />
         <select style={{ maxWidth: 175 }} value={status} onChange={e => { setPage(1); setStatus(e.target.value) }}>
@@ -111,12 +83,9 @@ export default function QuotationsPage({ orgVersion, notify }) {
           <option value="Converted">Converted (Đã chốt Deal)</option>
           <option value="Rejected">Rejected</option>
         </select>
-        <input style={{ maxWidth: 190 }} placeholder="Tìm Số BG, Khách…" value={q} onChange={e => setQ(e.target.value)} />
+        <input style={{ maxWidth: 190 }} placeholder="Tìm Số BG, Khách…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
-        <button className="btn sm" onClick={() => {
-          setForm(f => ({ ...f, leadId: leads[0]?.id || '', modelId: models[0]?.id || '' }))
-          setCreateOpen(true)
-        }}>+ Lập Báo giá</button>
+        <button className="btn sm" onClick={() => navigate('/quotations/new')}>+ Lập Báo giá</button>
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}
@@ -139,8 +108,11 @@ export default function QuotationsPage({ orgVersion, notify }) {
           </thead>
           <tbody>
             {rows.map(r => (
-              <tr key={r.id}>
-                <td><strong>{r.quoteNo}</strong><div className="muted" style={{ fontSize: 11 }}>{r.branchCode}</div></td>
+              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/quotations/${r.id}`)}>
+                <td>
+                  <Link to={`/quotations/${r.id}`} onClick={e => e.stopPropagation()}><strong>{r.quoteNo}</strong></Link>
+                  <div className="muted" style={{ fontSize: 11 }}>{r.branchCode}</div>
+                </td>
                 <td><strong>{r.customerName}</strong><div className="muted" style={{ fontSize: 11 }}>{r.customerPhone}</div></td>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -154,20 +126,15 @@ export default function QuotationsPage({ orgVersion, notify }) {
                 <td><span className="pill">{r.approvalTier}</span></td>
                 <td><Badge text={r.approvalStatus} css={STATUS_BADGE[r.approvalStatus] || 'secondary'} /></td>
                 <td>{fmtDate(r.validUntil)}</td>
-                <td className="right">
+                <td className="right" onClick={e => e.stopPropagation()}>
                   <div className="actions">
                     {(r.approvalStatus === 'PendingManager' || r.approvalStatus === 'PendingDirector') && (
-                      <>
-                        <button className="btn xs" onClick={() => doAct(() => api.approveQuotation(r.id, 'Giám đốc Showroom'), `Đã phê duyệt ${r.quoteNo}`)}>Phê duyệt</button>
-                        <button className="btn danger xs" onClick={() => setRejectTarget(r)}>Từ chối</button>
-                      </>
-                    )}
-                    {r.approvalStatus === 'Approved' && (
-                      <button className="btn ghost xs" onClick={() => doAct(() => api.sendQuotation(r.id), `Đã gửi báo giá ${r.quoteNo}`)}>Gửi KH</button>
+                      <button className="btn xs" onClick={e => doAct(e, () => api.approveQuotation(r.id, 'Giám đốc Showroom'), `Đã phê duyệt ${r.quoteNo}`)}>Duyệt</button>
                     )}
                     {(r.approvalStatus === 'Approved' || r.approvalStatus === 'SentToCustomer' || r.approvalStatus === 'Accepted') && (
-                      <button className="btn teal xs" onClick={() => doAct(() => api.convertQuotationToDeal(r.id), `Đã chốt Deal từ ${r.quoteNo}`)}>Chốt thành Deal</button>
+                      <button className="btn teal xs" onClick={e => doAct(e, () => api.convertQuotationToDeal(r.id), `Đã chốt Deal từ ${r.quoteNo}`)}>Chốt Deal</button>
                     )}
+                    <Link className="btn ghost xs" to={`/quotations/${r.id}`}>Chi tiết →</Link>
                   </div>
                 </td>
               </tr>
@@ -179,58 +146,6 @@ export default function QuotationsPage({ orgVersion, notify }) {
 
       <Pagination page={page} pageSize={pageSize} total={total} totalPages={totalPages}
         onPageChange={p => setPage(p)} onPageSizeChange={sz => { setPage(1); setPageSize(sz) }} />
-
-      {createOpen && (
-        <Modal title="Lập Báo giá & Kiểm tra Ngưỡng Chiết khấu" onClose={() => setCreateOpen(false)}>
-          <form onSubmit={handleCreate}>
-            <Field label="Khách hàng Lead *">
-              <select required value={form.leadId} onChange={e => setForm({ ...form, leadId: e.target.value })}>
-                <option value="">-- Chọn khách hàng --</option>
-                {leads.map(l => <option key={l.id} value={l.id}>{l.code} — {l.name} ({l.phone})</option>)}
-              </select>
-            </Field>
-            <Field label="Mẫu xe *">
-              <select required value={form.modelId} onChange={e => setForm({ ...form, modelId: e.target.value })}>
-                <option value="">-- Chọn mẫu xe --</option>
-                {models.map(m => <option key={m.id} value={m.id}>{m.code} — {m.name} ({fmtMoney(m.listPrice)})</option>)}
-              </select>
-            </Field>
-            {selModel && <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0' }}><VinaAvatar src={selModel.imageUrl} name={selModel.name} size={44} shape="rounded" /><span className="muted">{selModel.variant || selModel.name}</span></div>}
-            <div className="row">
-              <Field label="Chiết khấu đề xuất (đ)"><input type="number" min={0} value={form.discountAmount} onChange={e => setForm({ ...form, discountAmount: e.target.value })} /></Field>
-              <Field label="Gói phụ kiện (đ)"><input type="number" min={0} value={form.accessoriesAmount} onChange={e => setForm({ ...form, accessoriesAmount: e.target.value })} /></Field>
-            </div>
-            {Number(previewDiscPct) > 5 && (
-              <div className="flash err" style={{ marginTop: 10 }}>
-                Chiết khấu {previewDiscPct}% vượt ngưỡng 5% — Báo giá sẽ khóa chốt Deal cho tới khi được {Number(previewDiscPct) > 10 ? 'Giám đốc Showroom (>10%)' : 'Trưởng phòng KD (>5%)'} phê duyệt!
-              </div>
-            )}
-            <div className="row">
-              <Field label="Tỉnh ĐK"><input value={form.provinceCode} onChange={e => setForm({ ...form, provinceCode: e.target.value })} /></Field>
-              <Field label="TVBH"><input value={form.salesPerson} onChange={e => setForm({ ...form, salesPerson: e.target.value })} /></Field>
-            </div>
-            <Field label="Ghi chú"><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
-            <div className="actions" style={{ marginTop: 14 }}>
-              <button type="button" className="btn gray sm" onClick={() => setCreateOpen(false)}>Hủy</button>
-              <button type="submit" className="btn sm">Tạo Báo giá</button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {rejectTarget && (
-        <Modal title={`Từ chối Báo giá ${rejectTarget.quoteNo}`} onClose={() => setRejectTarget(null)}>
-          <form onSubmit={handleReject}>
-            <Field label="Lý do từ chối chiết khấu *">
-              <textarea required rows={3} value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="VD: Chiết khấu vượt trần biên lợi nhuận tháng..." />
-            </Field>
-            <div className="actions" style={{ marginTop: 12 }}>
-              <button type="button" className="btn gray sm" onClick={() => setRejectTarget(null)}>Hủy</button>
-              <button type="submit" className="btn danger sm">Xác nhận Từ chối</button>
-            </div>
-          </form>
-        </Modal>
-      )}
-    </>
+    </div>
   )
 }

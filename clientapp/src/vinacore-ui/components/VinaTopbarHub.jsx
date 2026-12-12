@@ -899,7 +899,7 @@ export function VinaRowDetailHost() {
     const onDblClick = (e) => {
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('button, a, input, select, textarea, [role="dialog"], .modal, .drawer')) return;
+      if (target.closest('button, a, input, select, textarea, [role="dialog"], .modal, .drawer, [data-no-row-detail="true"]')) return;
       const tr = target.closest('tbody tr');
       if (!tr) return;
       const tds = Array.from(tr.querySelectorAll('td'));

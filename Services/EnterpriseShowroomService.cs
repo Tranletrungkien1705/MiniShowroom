@@ -94,6 +94,7 @@ public interface IEnterpriseShowroomService
 
     // Wave 2-3 Workflows: Quotation Approval, Payments, Loan Applications, VIN Swap, Outbox/Audit
     Task<EnterprisePaged<object>> ListQuotationsAsync(string? status, string? q, int page = 1, int pageSize = 15);
+    Task<object?> GetQuotationByIdAsync(int id);
     Task<ShowroomQuotation> CreateQuotationAsync(int leadId, int modelId, decimal discountAmount, decimal accessoriesAmount, string? provinceCode, string? branchCode, string? salesPerson, string? note);
     Task<ShowroomQuotation?> RequestQuotationApprovalAsync(int id);
     Task<ShowroomQuotation?> ApproveQuotationAsync(int id, string? approver);
@@ -630,6 +631,26 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
             x.ConvertedDealId, x.Note, x.ValidUntil, x.CreatedAt
         });
         return PageList(mapped, page, pageSize);
+    }
+
+    public async Task<object?> GetQuotationByIdAsync(int id)
+    {
+        var x = await db.ShowroomQuotations.AsNoTracking().FirstOrDefaultAsync(q => q.Id == id);
+        if (x is null) return null;
+        var model = await db.Models.AsNoTracking().FirstOrDefaultAsync(m => m.Id == x.ModelId);
+        return new
+        {
+            x.Id, x.QuoteNo, x.LeadId, x.ModelId,
+            modelName = model?.Name ?? "—",
+            modelCode = model?.Code ?? "",
+            modelFuelType = model?.FuelType ?? "",
+            modelSeats = model?.Seats ?? 5,
+            modelImageUrl = model?.ImageUrl,
+            x.CustomerName, x.CustomerPhone, x.BranchCode, x.SalesPerson, x.ProvinceCode,
+            x.VehicleListPrice, x.DiscountAmount, x.AccessoriesAmount, x.RollingEstimateTotal,
+            x.DiscountPct, x.ApprovalTier, x.ApprovalStatus, x.ApprovedBy, x.RejectReason,
+            x.ConvertedDealId, x.Note, x.ValidUntil, x.CreatedAt
+        };
     }
 
     public async Task<ShowroomQuotation> CreateQuotationAsync(int leadId, int modelId, decimal discountAmount, decimal accessoriesAmount, string? provinceCode, string? branchCode, string? salesPerson, string? note)

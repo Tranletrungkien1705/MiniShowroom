@@ -150,7 +150,7 @@ export default function PlateRegistrationPage({ orgVersion, notify }) {
                       <button type="button" className="btn xs" onClick={() => openPlate(d)}>
                         {d.licensePlate ? 'Sửa Biển số' : 'Cập nhật Biển số'}
                       </button>
-                      <Link className="btn xs ghost" to={`/handover?dealId=${d.id}`}>Lễ Giao xe →</Link>
+                      <Link className="btn xs ghost" to={`/handover/${d.id}`}>Lễ Giao xe →</Link>
                     </div>
                   </td>
                 </tr>

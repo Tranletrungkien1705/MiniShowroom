@@ -175,6 +175,7 @@ export const api = {
 
   // Quotations & Multi-tier Approval
   quotations: (params = {}) => req(`/quotations${buildQuery(params)}`),
+  quotation: (id) => req(`/quotations/${id}`),
   createQuotation: (b) => req('/quotations', { method: 'POST', body: b }),
   requestQuotationApproval: (id) => req(`/quotations/${id}/request-approval`, { method: 'POST' }),
   approveQuotation: (id, approver) => req(`/quotations/${id}/approve`, { method: 'POST', body: { approver } }),

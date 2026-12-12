@@ -16,13 +16,16 @@ import LeadsPage from './pages/LeadsPage'
 import LeadDetailPage from './pages/LeadDetailPage'
 import TestDrivesPage from './pages/TestDrivesPage'
 import DealsPage from './pages/DealsPage'
+import DealDetailPage from './pages/DealDetailPage'
 import ModelsPage from './pages/ModelsPage'
 import CalculatorPage from './pages/CalculatorPage'
 import HandoverPage from './pages/HandoverPage'
+import HandoverDetailPage from './pages/HandoverDetailPage'
 import ReportsPage from './pages/ReportsPage'
 import OrgsPage from './pages/OrgsPage'
 import MasterDataPage from './pages/MasterDataPage'
 import QuotationsPage from './pages/QuotationsPage'
+import QuotationDetailPage from './pages/QuotationDetailPage'
 import PaymentsPage from './pages/PaymentsPage'
 import LoansPage from './pages/LoansPage'
 import SystemIntegrationsPage from './pages/SystemIntegrationsPage'
@@ -107,7 +110,10 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     if (session?.name) setCName(session.name)
   }, [session?.email, session?.name])
 
-  const currentItem = NAV_ITEMS.find(n => n.path === location.pathname || (n.path === '/leads' && location.pathname.startsWith('/leads/'))) || NAV_ITEMS[0]
+  const currentItem = NAV_ITEMS.find(n =>
+    n.path === location.pathname ||
+    (n.path !== '/' && location.pathname.startsWith(`${n.path}/`))
+  ) || NAV_ITEMS[0]
 
   const [openGroups, setOpenGroups] = useState({})
   const toggleGroup = (g) => setOpenGroups(prev => ({ ...prev, [g]: !prev[g] }))
@@ -585,14 +591,19 @@ export default function App() {
           <Route path="leads/:id" element={<LeadDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="test-drives" element={<TestDrivesPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="quotations" element={<QuotationsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="quotations/new" element={<QuotationDetailPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="quotations/:id" element={<QuotationDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="vin-hold-approvals" element={<VinHoldAndApprovalsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="deals" element={<DealsPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="deals/new" element={<DealDetailPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="deals/:id" element={<DealDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="payments" element={<PaymentsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="calculator" element={<CalculatorPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="handover" element={<HandoverPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="handover/:dealId" element={<HandoverDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="reports" element={<ReportsPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="orgs" element={<OrgsPage orgVersion={orgVersion} onOrgChanged={onOrgChanged} notify={notify} session={session} />} />
 
