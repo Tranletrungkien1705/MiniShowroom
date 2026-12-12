@@ -163,7 +163,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     window.__VINA_SSO_AUTHORITY__ = cleanAuth
     window.__VINACORE_CONFIG__ = { ...(window.__VINACORE_CONFIG__ || {}), ssoBaseUrl: cleanAuth }
   }
-  const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(location.pathname + location.search)}`
+  const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`
 
   return (
     <div className="sr-shell">
@@ -489,11 +489,39 @@ export default function App() {
   const onOrgChanged = () => setOrgVersion(v => v + 1)
 
   const handleStartSsoLogin = (url) => {
-    window.location.assign(url || `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+    window.location.assign(url || `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`)
   }
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1'
+        } catch {
+          return false
+        }
+      })()
+  )
+
   useEffect(() => {
-    if (session.checked && !session.authenticated && !ssoError) handleStartSsoLogin()
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      return
+    }
+    if (!session.checked) return
+    if (!ssoError) {
+      handleStartSsoLogin()
+      return
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          handleStartSsoLogin()
+        }, 1200)
+        return () => clearTimeout(t)
+      }
+    } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.checked, session.authenticated, ssoError])
 
@@ -514,7 +542,7 @@ export default function App() {
 
   const fullPage = { minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 16 }
 
-  if (!session.checked || (!session.authenticated && !ssoError)) {
+  if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
       <div style={fullPage}>
         <div style={{ textAlign: 'center', fontSize: 15, fontWeight: 600 }}>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -528,10 +556,9 @@ export default function App() {
         <div style={{ background: '#fff', color: '#0f172a', borderRadius: 14, padding: '28px 26px', maxWidth: 380, width: '100%', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.35)' }}>
           <h2 style={{ marginBottom: 6 }}>MiniShowroom</h2>
           <p className="muted" style={{ margin: '0 0 16px' }}>Đăng nhập MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.</p>
-          <button type="button" className="btn" style={{ width: '100%', marginBottom: 12 }} onClick={() => handleStartSsoLogin()}>
-            Đăng nhập tập trung qua MiniSSO
+          <button type="button" className="btn" style={{ width: '100%' }} onClick={() => handleStartSsoLogin()}>
+            Đăng nhập qua MiniSSO
           </button>
-          <a href={session?.ssoRegisterUrl || (session?.ssoAuthority ? `${session.ssoAuthority}/register` : '#')} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
         </div>
       </div>
     )
