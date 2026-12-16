@@ -58,9 +58,9 @@ export default function SystemIntegrationsPage({ orgVersion, notify }) {
         <div className="sp" />
         <select style={{ maxWidth: 165 }} value={status} onChange={e => { setPage(1); setStatus(e.target.value) }}>
           <option value="">Tất cả trạng thái</option>
-          <option value="Sent">Sent (Thành công)</option>
-          <option value="Failed">Failed (Lỗi / Cần Retry)</option>
-          <option value="Pending">Pending</option>
+          <option value="Sent">Đã gửi (Thành công)</option>
+          <option value="Failed">Thất bại (Lỗi / Cần thử lại)</option>
+          <option value="Pending">Chờ xử lý</option>
         </select>
       </div>
 
