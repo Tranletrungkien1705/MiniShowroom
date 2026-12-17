@@ -15,24 +15,28 @@
   ],
   "rewrites": [
     {
+      "source": "/api/auth/:path*",
+      "destination": "https://minishowroom-b4f4.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minishowroom.vercel.app"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://minishowroom-b4f4.onrender.com/api/:path*"
     },
     {
       "source": "/sso-signin",
-      "destination": "https://minishowroom-b4f4.onrender.com/sso-signin"
+      "destination": "https://minishowroom-b4f4.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minishowroom.vercel.app"
     },
     {
       "source": "/sso-handoff",
-      "destination": "https://minishowroom-b4f4.onrender.com/sso-handoff"
+      "destination": "https://minishowroom-b4f4.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minishowroom.vercel.app"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://minishowroom-b4f4.onrender.com/auth/:path*"
+      "destination": "https://minishowroom-b4f4.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minishowroom.vercel.app"
     },
     {
       "source": "/oauth/:path*",
-      "destination": "https://minishowroom-b4f4.onrender.com/oauth/:path*"
+      "destination": "https://minishowroom-b4f4.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minishowroom.vercel.app"
     },
     {
       "source": "/connect/:path*",
