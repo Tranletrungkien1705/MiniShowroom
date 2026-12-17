@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtMoney } from '../api'
-import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { Badge, ConfirmModal, Field, Flash, InlineShowroomMediaBlock, Modal, Pagination, buildShowroomSvgDataUrl, loadShowroomMediaBundle, resolveShowroomThumb, saveShowroomMediaBundle, splitShowroomMediaUrls } from '../components/Common'
 import { VinaAvatar, VinaImageUploader } from '../vinacore-ui/components/VinaImageUploader.jsx'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
@@ -102,9 +102,19 @@ export default function ModelsPage({ orgVersion, notify }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(m => (
+            {rows.map(m => {
+              const saved = loadShowroomMediaBundle(`model:${m.id || m.code}`)
+              const thumbSrc = resolveShowroomThumb(m.imageUrl || saved.images, { title: m.name, code: m.code, subtitle: m.variant || m.segment || 'Mẫu xe', kind: 'vehicle' })
+              return (
               <tr key={m.id}>
-                <td><VinaAvatar src={m.imageUrl} name={m.name} size={44} shape="rounded" /></td>
+                <td>
+                  <img
+                    src={thumbSrc}
+                    alt={m.name}
+                    style={{ width: 52, height: 36, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', display: 'block', background: '#f8fafc' }}
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = buildShowroomSvgDataUrl({ title: m.name, code: m.code, kind: 'vehicle' }) }}
+                  />
+                </td>
                 <td><strong>{m.code}</strong></td>
                 <td>{m.name} <div className="muted" style={{ fontSize: 11.5 }}>{m.segment || '—'}</div></td>
                 <td>{m.variant || '—'}</td>
@@ -124,7 +134,7 @@ export default function ModelsPage({ orgVersion, notify }) {
                   </div>
                 </td>
               </tr>
-            ))}
+            )})}
             {rows.length === 0 && <tr><td colSpan={10} className="muted" style={{ padding: 20 }}>Chưa có mẫu xe phù hợp.</td></tr>}
           </tbody>
         </table>
@@ -177,6 +187,7 @@ function ModelFormModal({ initial, onClose, onSaved }) {
     isActive: initial?.isActive ?? true,
     imageUrl: initial?.imageUrl || ''
   })
+  const [mediaBundle, setMediaBundle] = useState(() => loadShowroomMediaBundle(`model:${initial?.id || initial?.code || 'new'}`))
   const [err, setErr] = useState('')
   const up = (k, v) => setF({ ...f, [k]: v })
 
@@ -195,9 +206,11 @@ function ModelFormModal({ initial, onClose, onSaved }) {
       }
       if (isEdit) {
         await api.updateModel(initial.id, payload)
+        saveShowroomMediaBundle(`model:${initial.id || f.code}`, mediaBundle)
         onSaved('Đã cập nhật mẫu xe.')
       } else {
         await api.createModel(payload)
+        saveShowroomMediaBundle(`model:${f.code || f.name}`, mediaBundle)
         onSaved('Đã thêm mẫu xe mới.')
       }
     } catch (ex) { setErr(ex.message) }
@@ -243,6 +256,19 @@ function ModelFormModal({ initial, onClose, onSaved }) {
           uploadEndpoint="/api/v1/media/upload"
           ownerType="showroom_car"
           ownerId={initial?.id || ''}
+        />
+        <InlineShowroomMediaBlock
+          title={f.name || 'Mẫu xe'}
+          heading="Thư viện Ảnh / Video lái thử / Brochure PDF Mẫu xe"
+          fallbackMeta={{ title: f.name || 'Mẫu xe', code: f.code, subtitle: f.variant || 'Showroom 3S', kind: 'vehicle' }}
+          bundle={{ ...mediaBundle, images: mediaBundle.images || f.imageUrl }}
+          onChange={(next) => {
+            setMediaBundle(next)
+            if (!f.imageUrl && next.images) {
+              const firstImg = splitShowroomMediaUrls(next.images)[0] || ''
+              if (firstImg) setF(prev => ({ ...prev, imageUrl: firstImg }))
+            }
+          }}
         />
         <div style={{ marginTop: 14 }} className="actions">
           <button type="button" className="btn gray sm" onClick={onClose}>Hủy</button>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
-import { Badge, ConfirmModal, Field, Flash, Modal, Pagination } from '../components/Common'
+import { Badge, ConfirmModal, Field, Flash, InlineShowroomMediaBlock, Modal, Pagination, buildShowroomSvgDataUrl, loadShowroomMediaBundle, resolveShowroomThumb, saveShowroomMediaBundle } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const CONFIGS = {
@@ -296,13 +296,19 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
     onExportPdf: () => api.exportMasterPdf(resource, q)
   }), [resource, q, cfg.title])
 
-  const handleSave = async (payload) => {
+  const hasMediaThumb = ['vehicles', 'demo-vehicles', 'accessories', 'trade-ins'].includes(resource)
+  const getRowMediaKey = (r) => `${resource}:${r.id || r.vin || r.vehicleCode || r.packageCode || r.appraisalNo || ''}`
+  const getRowMediaKind = () => (resource === 'accessories' ? 'accessory' : 'vehicle')
+
+  const handleSave = async (payload, mediaBundle) => {
     try {
       if (modalRow?.id) {
         await api.mastersUpdate(resource, modalRow.id, payload)
+        if (mediaBundle) saveShowroomMediaBundle(getRowMediaKey(modalRow), mediaBundle)
         notify(true, 'Đã cập nhật bản ghi danh mục.')
       } else {
         await api.mastersCreate(resource, payload)
+        if (mediaBundle) saveShowroomMediaBundle(`${resource}:${payload.vin || payload.vehicleCode || payload.packageCode || payload.plateNo || 'new'}`, mediaBundle)
         notify(true, 'Đã thêm bản ghi danh mục mới.')
       }
       setModalRow(null)
@@ -340,6 +346,7 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
         <table>
           <thead>
             <tr>
+              {hasMediaThumb && <th style={{ width: 60 }}>Ảnh</th>}
               {cfg.columns.map(c => (
                 <th key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.title}</th>
               ))}
@@ -347,8 +354,26 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(r => (
+            {rows.map(r => {
+              const savedMedia = hasMediaThumb ? loadShowroomMediaBundle(getRowMediaKey(r)) : null
+              const thumbSrc = hasMediaThumb ? resolveShowroomThumb(r.imageUrl || savedMedia?.images || '', {
+                title: r.modelName || r.packageName || r.brandModel || cfg.title,
+                code: r.vin || r.vehicleCode || r.packageCode || r.appraisalNo || '',
+                subtitle: r.exteriorColor || r.plateNo || r.category || '',
+                kind: getRowMediaKind()
+              }) : ''
+              return (
               <tr key={r.id}>
+                {hasMediaThumb && (
+                  <td>
+                    <img
+                      src={thumbSrc}
+                      alt={r.modelName || r.packageName || r.vin || cfg.title}
+                      style={{ width: 48, height: 34, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', display: 'block', background: '#f8fafc' }}
+                      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = buildShowroomSvgDataUrl({ title: r.modelName || cfg.title, code: r.vin || '', kind: getRowMediaKind() }) }}
+                    />
+                  </td>
+                )}
                 {cfg.columns.map(c => (
                   <td key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.render(r)}</td>
                 ))}
@@ -359,9 +384,9 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
                   </div>
                 </td>
               </tr>
-            ))}
+            )})}
             {rows.length === 0 && (
-              <tr><td colSpan={cfg.columns.length + 1} className="muted" style={{ padding: 20 }}>Chưa có dữ liệu phù hợp.</td></tr>
+              <tr><td colSpan={cfg.columns.length + (hasMediaThumb ? 2 : 1)} className="muted" style={{ padding: 20 }}>Chưa có dữ liệu phù hợp.</td></tr>
             )}
           </tbody>
         </table>
@@ -371,7 +396,7 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
         onPageChange={p => setPage(p)} onPageSizeChange={sz => { setPage(1); setPageSize(sz) }} />
 
       {modalRow !== null && (
-        <MasterUpsertModal cfg={cfg} initial={modalRow} onClose={() => setModalRow(null)} onSave={handleSave} />
+        <MasterUpsertModal cfg={cfg} resource={resource} initial={modalRow} onClose={() => setModalRow(null)} onSave={handleSave} />
       )}
 
       {deleteTarget && (
@@ -383,13 +408,15 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
   )
 }
 
-function MasterUpsertModal({ cfg, initial, onClose, onSave }) {
+function MasterUpsertModal({ cfg, resource, initial, onClose, onSave }) {
   const isEdit = Boolean(initial?.id)
   const [form, setForm] = useState(() => {
     const obj = {}
     cfg.fields.forEach(f => { obj[f.name] = initial?.[f.name] ?? f.defaultValue })
     return obj
   })
+  const mediaScope = `${resource}:${initial?.id || initial?.vin || initial?.vehicleCode || initial?.packageCode || initial?.appraisalNo || 'new'}`
+  const [mediaBundle, setMediaBundle] = useState(() => loadShowroomMediaBundle(mediaScope))
 
   const submit = (e) => {
     e.preventDefault()
@@ -398,7 +425,7 @@ function MasterUpsertModal({ cfg, initial, onClose, onSave }) {
       if (f.type === 'number') payload[f.name] = Number(payload[f.name]) || 0
       if (f.type === 'checkbox') payload[f.name] = Boolean(payload[f.name])
     })
-    onSave(payload)
+    onSave(payload, mediaBundle)
   }
 
   return (
@@ -423,6 +450,15 @@ function MasterUpsertModal({ cfg, initial, onClose, onSave }) {
             </Field>
           ))}
         </div>
+        {['vehicles', 'demo-vehicles', 'accessories', 'trade-ins'].includes(resource) && (
+          <InlineShowroomMediaBlock
+            title={form.modelName || form.packageName || form.brandModel || cfg.title}
+            heading="Ảnh xe / Video kiểm tra PDI / Hồ sơ PDF"
+            fallbackMeta={{ title: form.modelName || form.packageName || cfg.title, code: form.vin || form.vehicleCode || form.packageCode || '', kind: resource === 'accessories' ? 'accessory' : 'vehicle' }}
+            bundle={mediaBundle}
+            onChange={setMediaBundle}
+          />
+        )}
         <div className="actions" style={{ marginTop: 14 }}>
           <button type="button" className="btn gray sm" onClick={onClose}>Hủy</button>
           <button type="submit" className="btn sm">{isEdit ? 'Lưu thay đổi' : 'Lưu bản ghi'}</button>

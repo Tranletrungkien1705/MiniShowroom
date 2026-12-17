@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
-import { Badge, Field, Flash } from '../components/Common'
+import { Badge, Field, Flash, InlineShowroomMediaBlock, buildShowroomSvgDataUrl, loadShowroomMediaBundle, saveShowroomMediaBundle } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 const RECEIPT_TYPE_LABEL = {
@@ -82,6 +82,11 @@ export default function ShowroomPaymentDetailPage({ orgVersion, notify }) {
   const [dealPayments, setDealPayments] = useState([])
   const [audits, setAudits] = useState([])
   const [approverName, setApproverName] = useState('Kế toán trưởng')
+  const [mediaBundle, setMediaBundle] = useState(() => loadShowroomMediaBundle(`payment:${id}`))
+
+  useEffect(() => {
+    setMediaBundle(loadShowroomMediaBundle(`payment:${id}`))
+  }, [id])
 
   const flash = useCallback((ok, text) => {
     setMsg({ ok, text })
@@ -313,15 +318,11 @@ export default function ShowroomPaymentDetailPage({ orgVersion, notify }) {
 
             {showVietQr && (
               <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <svg width="68" height="68" viewBox="0 0 64 64" aria-label="VietQR Showroom">
-                  <rect width="64" height="64" rx="6" fill="#fff" stroke="#0284c7" strokeWidth="2" />
-                  <rect x="8" y="8" width="16" height="16" fill="#0f172a" />
-                  <rect x="40" y="8" width="16" height="16" fill="#0f172a" />
-                  <rect x="8" y="40" width="16" height="16" fill="#0f172a" />
-                  <rect x="28" y="28" width="8" height="8" fill="#0284c7" />
-                  <rect x="40" y="34" width="14" height="6" fill="#0f172a" />
-                  <rect x="30" y="42" width="18" height="14" fill="#0f172a" />
-                </svg>
+                <img
+                  src={buildShowroomSvgDataUrl({ title: `VietQR ${payment.receiptNo}`, code: payment.dealCode, subtitle: fmtMoney(payment.amount), kind: 'payment' })}
+                  alt={`VietQR ${payment.receiptNo}`}
+                  style={{ width: 92, height: 62, objectFit: 'cover', borderRadius: 8, border: '1px solid #bae6fd', background: '#fff' }}
+                />
                 <div style={{ fontSize: 12.5, minWidth: 0, flex: 1 }}>
                   <div style={{ fontWeight: 700, color: '#0369a1' }}>Thông tin Chuyển khoản / VietQR Showroom 3S</div>
                   <div>Ngân hàng: <strong>Techcombank</strong> · STK: <strong>1903888999002</strong></div>
@@ -330,6 +331,16 @@ export default function ShowroomPaymentDetailPage({ orgVersion, notify }) {
                 </div>
               </div>
             )}
+            <InlineShowroomMediaBlock
+              title={payment.receiptNo}
+              heading="Ảnh UNC Ngân hàng / Video giao dịch / Biên lai PDF"
+              fallbackMeta={{ title: payment.receiptNo, code: payment.dealCode, subtitle: fmtMoney(payment.amount), kind: 'payment' }}
+              bundle={mediaBundle}
+              onChange={(next) => {
+                setMediaBundle(next)
+                saveShowroomMediaBundle(`payment:${id}`, next)
+              }}
+            />
           </div>
 
           <div className="card">

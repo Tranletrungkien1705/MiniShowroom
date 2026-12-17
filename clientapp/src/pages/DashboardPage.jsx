@@ -70,7 +70,11 @@ export default function DashboardPage({ orgVersion, notify }) {
       count: wf?.b2Count ?? d.leads,
       countLabel: 'báo giá',
       status: 'ok',
-      route: '/quotations'
+      route: '/quotations',
+      passLabel: 'Giữ VIN 48h',
+      passRoute: '/vin-hold-approvals',
+      failLabel: 'Tính lại Lăn bánh',
+      failRoute: '/calculator'
     },
     {
       id: 'B3',
@@ -82,7 +86,11 @@ export default function DashboardPage({ orgVersion, notify }) {
       pendingCount: b3Total,
       countLabel: 'giữ/duyệt',
       status: (wf?.b3Pending || 0) > 0 ? 'warn' : 'ok',
-      route: '/vin-hold-approvals'
+      route: '/vin-hold-approvals',
+      passLabel: 'Chốt HĐ & Thu cọc',
+      passRoute: '/payments',
+      failLabel: 'Điều chỉnh Báo giá',
+      failRoute: '/quotations'
     },
     {
       id: 'B4',
@@ -95,7 +103,11 @@ export default function DashboardPage({ orgVersion, notify }) {
       pendingCount: wf?.b4PaymentsPending || 0,
       countLabel: 'hồ sơ',
       status: (wf?.b4PaymentsPending || 0) > 0 ? 'warn' : 'ok',
-      route: '/payments'
+      route: '/payments',
+      passLabel: 'Kiểm đếm & PDI',
+      passRoute: '/handover',
+      failLabel: 'Hồ sơ Vay NH',
+      failRoute: '/loans'
     },
     {
       id: 'B5',
@@ -107,7 +119,11 @@ export default function DashboardPage({ orgVersion, notify }) {
       pendingCount: wf?.b5PendingPdi ?? d.dealsOpen,
       countLabel: 'chờ PDI',
       status: (wf?.b5PendingPdi || 0) > 0 ? 'warn' : 'ok',
-      route: '/handover'
+      route: '/handover',
+      passLabel: 'Thanh toán & Bấm biển',
+      passRoute: '/plate-registration',
+      failLabel: 'Đổi VIN từ Kho xe',
+      failRoute: '/masters/vehicles'
     },
     {
       id: 'B6',
@@ -119,7 +135,11 @@ export default function DashboardPage({ orgVersion, notify }) {
       pendingCount: wf?.b6PendingPlate ?? 0,
       countLabel: 'chờ biển',
       status: (wf?.b6PendingPlate || 0) > 0 ? 'warn' : 'ok',
-      route: '/plate-registration'
+      route: '/plate-registration',
+      passLabel: 'Lễ Giao xe & Tuổi kho',
+      passRoute: '/reports',
+      failLabel: 'Đối soát P&L / Escrow',
+      failRoute: '/vin-pnl'
     },
     {
       id: 'B7',

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
-import { Badge, Field, Flash, Modal, Pagination } from '../components/Common'
+import { Badge, Field, Flash, InlineShowroomMediaBlock, Modal, Pagination, buildShowroomSvgDataUrl, loadShowroomMediaBundle, resolveShowroomThumb, saveShowroomMediaBundle } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
 export default function PaymentsPage({ orgVersion, notify }) {
@@ -17,6 +17,7 @@ export default function PaymentsPage({ orgVersion, notify }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [deals, setDeals] = useState([])
   const [form, setForm] = useState({ dealId: '', receiptType: 'Deposit', paymentMethod: 'VietQR', amount: 50000000, bankRefNo: '', note: '' })
+  const [createMedia, setCreateMedia] = useState({ images: '', videos: '', pdfs: '' })
 
   const load = async (pg = page, sz = pageSize) => {
     setErr('')
@@ -56,8 +57,10 @@ export default function PaymentsPage({ orgVersion, notify }) {
         receiptType: form.receiptType, paymentMethod: form.paymentMethod,
         amount: Number(form.amount) || 0, bankRefNo: form.bankRefNo, note: form.note
       })
+      if (res?.data?.id) saveShowroomMediaBundle(`payment:${res.data.id}`, createMedia)
       notify(true, `Đã lập phiếu thu ${res.data.receiptNo} (Chờ kế toán đối soát)`)
       setCreateOpen(false)
+      setCreateMedia({ images: '', videos: '', pdfs: '' })
       load(1, pageSize)
     } catch (ex) { notify(false, ex.message) }
   }
@@ -97,6 +100,7 @@ export default function PaymentsPage({ orgVersion, notify }) {
         <table>
           <thead>
             <tr>
+              <th style={{ width: 56 }}>Chứng từ</th>
               <th>Số Phiếu</th>
               <th>Thương vụ</th>
               <th>Khách hàng</th>
@@ -110,8 +114,19 @@ export default function PaymentsPage({ orgVersion, notify }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(r => (
+            {rows.map(r => {
+              const pMedia = loadShowroomMediaBundle(`payment:${r.id}`)
+              const pThumb = resolveShowroomThumb(pMedia.images, { title: r.receiptNo, code: r.dealCode, subtitle: fmtMoney(r.amount), kind: 'payment' })
+              return (
               <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/payments/${r.id}`)}>
+                <td onClick={e => e.stopPropagation()}>
+                  <img
+                    src={pThumb}
+                    alt={r.receiptNo}
+                    style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', display: 'block', background: '#f8fafc' }}
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = buildShowroomSvgDataUrl({ title: r.receiptNo, code: r.dealCode, kind: 'payment' }) }}
+                  />
+                </td>
                 <td>
                   <Link to={`/payments/${r.id}`} onClick={e => e.stopPropagation()}><strong>{r.receiptNo}</strong></Link>
                 </td>
@@ -134,8 +149,8 @@ export default function PaymentsPage({ orgVersion, notify }) {
                   </div>
                 </td>
               </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={10} className="muted" style={{ padding: 20 }}>Chưa có phiếu thu nào.</td></tr>}
+            )})}
+            {rows.length === 0 && <tr><td colSpan={11} className="muted" style={{ padding: 20 }}>Chưa có phiếu thu nào.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -175,6 +190,13 @@ export default function PaymentsPage({ orgVersion, notify }) {
               <Field label="Mã tham chiếu FT / RefNo"><input value={form.bankRefNo} onChange={e => setForm({ ...form, bankRefNo: e.target.value })} placeholder="VD: FT2603001" /></Field>
             </div>
             <Field label="Ghi chú"><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></Field>
+            <InlineShowroomMediaBlock
+              title={form.bankRefNo || 'Chứng từ VietQR'}
+              heading="Ảnh UNC / Video xác nhận / Biên lai PDF"
+              fallbackMeta={{ title: 'Chứng từ Thu cọc', code: form.bankRefNo || 'VietQR', kind: 'payment' }}
+              bundle={createMedia}
+              onChange={setCreateMedia}
+            />
             {(form.paymentMethod === 'VietQR' || form.paymentMethod === 'Chuyển khoản NH') && (
               <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 12, display: 'flex', gap: 12, alignItems: 'center', marginTop: 10 }}>
                 <svg width="62" height="62" viewBox="0 0 64 64" aria-label="VietQR Showroom">
