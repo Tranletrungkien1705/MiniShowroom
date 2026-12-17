@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniShowroom.Data;
+using MiniShowroom.Endpoints;
 using MiniShowroom.Models;
 using MiniShowroom.Services;
 using Serilog;
@@ -289,6 +290,8 @@ app.MapPost("/api/import/models", async (List<ImportModelDto> rows, AppDbContext
     return Results.Ok(new { added, skipped, total = rows.Count });
 });
 
+app.MapVinPnlEscrowEndpoints(conn);
+app.MapTradeInAppraisalEndpoints(conn);
 app.MapControllers();
 app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");

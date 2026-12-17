@@ -27,7 +27,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     [HttpGet("orgs")]
     public async Task<IActionResult> Orgs()
     {
-        var orgs = await db.Orgs.IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
+        var orgs = await db.Orgs.AsNoTracking().IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
         var cur = orgs.FirstOrDefault(o => o.Id == tenant.OrgId) ?? orgs.FirstOrDefault();
         return Ok(new
         {

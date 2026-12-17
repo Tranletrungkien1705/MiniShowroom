@@ -144,7 +144,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     // ───────────────────────── 11 Wave 2-3 Masters ─────────────────────────
     public async Task<EnterprisePaged<ShowroomBranch>> ListBranchesAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.ShowroomBranches.OrderBy(x => x.BranchCode).ToListAsync();
+        var list = await db.ShowroomBranches.AsNoTracking().OrderBy(x => x.BranchCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.BranchCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.BranchName.Contains(q, StringComparison.OrdinalIgnoreCase) || x.ProvinceCode.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -191,7 +191,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<VehicleUnit>> ListVehicleUnitsAsync(string? q, string? status = null, int page = 1, int pageSize = 25)
     {
-        var list = await db.VehicleUnits.OrderByDescending(x => x.ArrivalDate).ToListAsync();
+        var list = await db.VehicleUnits.AsNoTracking().OrderByDescending(x => x.ArrivalDate).ToListAsync();
         if (!string.IsNullOrWhiteSpace(status))
             list = list.Where(x => string.Equals(x.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -201,7 +201,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public Task<List<VehicleUnit>> ListAvailableVehicleUnitsAsync(int? modelId = null)
     {
-        var q = db.VehicleUnits.Where(v => v.Status == "InStock" || v.Status == "ReadyForDelivery");
+        var q = db.VehicleUnits.AsNoTracking().Where(v => v.Status == "InStock" || v.Status == "ReadyForDelivery");
         if (modelId.HasValue) q = q.Where(v => v.ModelId == modelId.Value);
         return q.OrderBy(v => v.ArrivalDate).ToListAsync();
     }
@@ -259,7 +259,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<SalesConsultant>> ListConsultantsAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.SalesConsultants.OrderBy(x => x.StaffCode).ToListAsync();
+        var list = await db.SalesConsultants.AsNoTracking().OrderBy(x => x.StaffCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.StaffCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.FullName.Contains(q, StringComparison.OrdinalIgnoreCase) || x.BranchCode.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -303,7 +303,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<DemoVehicle>> ListDemoVehiclesAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.DemoVehicles.OrderBy(x => x.VehicleCode).ToListAsync();
+        var list = await db.DemoVehicles.AsNoTracking().OrderBy(x => x.VehicleCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.VehicleCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.PlateNo.Contains(q, StringComparison.OrdinalIgnoreCase) || x.ModelName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -343,7 +343,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<CustomerMaster>> ListCustomersAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.CustomerMasters.OrderByDescending(x => x.PointsBalance).ToListAsync();
+        var list = await db.CustomerMasters.AsNoTracking().OrderByDescending(x => x.PointsBalance).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.CustomerCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.FullName.Contains(q, StringComparison.OrdinalIgnoreCase) || x.Phone.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -384,7 +384,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<RegistrationFeeRule>> ListTaxRulesAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.RegistrationFeeRules.OrderBy(x => x.FeeZone).ThenBy(x => x.ProvinceCode).ToListAsync();
+        var list = await db.RegistrationFeeRules.AsNoTracking().OrderBy(x => x.FeeZone).ThenBy(x => x.ProvinceCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.ProvinceCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.ProvinceName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -422,7 +422,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<AccessoryPackage>> ListAccessoriesAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.AccessoryPackages.OrderBy(x => x.PackageCode).ToListAsync();
+        var list = await db.AccessoryPackages.AsNoTracking().OrderBy(x => x.PackageCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.PackageCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.PackageName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -459,7 +459,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<PromotionCampaign>> ListPromotionsAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.PromotionCampaigns.OrderBy(x => x.PromoCode).ToListAsync();
+        var list = await db.PromotionCampaigns.AsNoTracking().OrderBy(x => x.PromoCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.PromoCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.PromoName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -498,7 +498,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<BankPartner>> ListBanksAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.BankPartners.OrderBy(x => x.BankCode).ToListAsync();
+        var list = await db.BankPartners.AsNoTracking().OrderBy(x => x.BankCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.BankCode.Contains(q, StringComparison.OrdinalIgnoreCase) || x.BankName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -536,7 +536,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<ReasonCode>> ListReasonCodesAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.ReasonCodes.OrderBy(x => x.Category).ThenBy(x => x.Code).ToListAsync();
+        var list = await db.ReasonCodes.AsNoTracking().OrderBy(x => x.Category).ThenBy(x => x.Code).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.Code.Contains(q, StringComparison.OrdinalIgnoreCase) || x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -570,7 +570,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<TradeInAppraisal>> ListTradeInsAsync(string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.TradeInAppraisals.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.TradeInAppraisals.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             list = list.Where(x => x.AppraisalNo.Contains(q, StringComparison.OrdinalIgnoreCase) || x.CustomerName.Contains(q, StringComparison.OrdinalIgnoreCase) || x.BrandModel.Contains(q, StringComparison.OrdinalIgnoreCase) || x.PlateNo.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -617,7 +617,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     public async Task<EnterprisePaged<object>> ListQuotationsAsync(string? status, string? q, int page = 1, int pageSize = 15)
     {
         var models = await db.Models.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Name);
-        var list = await db.ShowroomQuotations.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.ShowroomQuotations.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(status))
             list = list.Where(x => string.Equals(x.ApprovalStatus, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -789,7 +789,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     // ───────────────────────── Payments & Loan Applications ─────────────────────────
     public async Task<EnterprisePaged<PaymentReceipt>> ListPaymentsAsync(string? receiptType, string? q, int page = 1, int pageSize = 15)
     {
-        var list = await db.PaymentReceipts.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.PaymentReceipts.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(receiptType))
             list = list.Where(x => string.Equals(x.ReceiptType, receiptType.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -798,7 +798,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     }
 
     public Task<List<PaymentReceipt>> ListDealPaymentsAsync(int dealId)
-        => db.PaymentReceipts.Where(x => x.DealId == dealId).OrderByDescending(x => x.Id).ToListAsync();
+        => db.PaymentReceipts.AsNoTracking().Where(x => x.DealId == dealId).OrderByDescending(x => x.Id).ToListAsync();
 
     public async Task<PaymentReceipt> CreatePaymentAsync(int dealId, string receiptType, string paymentMethod, decimal amount, string? bankRefNo, string? note)
     {
@@ -860,7 +860,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<LoanApplication>> ListLoansAsync(string? status, string? q, int page = 1, int pageSize = 15)
     {
-        var list = await db.LoanApplications.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.LoanApplications.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(status))
             list = list.Where(x => string.Equals(x.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -1012,7 +1012,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<IntegrationOutbox>> ListOutboxAsync(string? status, int page = 1, int pageSize = 25)
     {
-        var list = await db.IntegrationOutboxes.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.IntegrationOutboxes.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(status))
             list = list.Where(x => string.Equals(x.Status, status.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         return PageList(list, page, pageSize);
@@ -1053,7 +1053,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<EnterprisePaged<AuditLog>> ListAuditLogsAsync(string? entityType, string? q, int page = 1, int pageSize = 25)
     {
-        var list = await db.AuditLogs.OrderByDescending(x => x.Id).ToListAsync();
+        var list = await db.AuditLogs.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(entityType))
             list = list.Where(x => string.Equals(x.EntityType, entityType.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -1163,18 +1163,18 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
 
     public async Task<object> GetWorkflowLiveCountsAsync()
     {
-        var activeLeads = await db.Leads.CountAsync(l => l.Stage != LeadStage.Delivered && l.Stage != LeadStage.Lost);
-        var scheduledTd = await db.TestDrives.CountAsync(t => t.Status == TestDriveStatus.Scheduled);
-        var quotesTotal = await db.ShowroomQuotations.CountAsync();
-        var quotesPending = await db.ShowroomQuotations.CountAsync(q => q.ApprovalStatus == "PendingManager" || q.ApprovalStatus == "PendingDirector");
-        var vinReserved = await db.VehicleUnits.CountAsync(v => v.Status == "Reserved");
-        var vinInStock = await db.VehicleUnits.CountAsync(v => v.Status == "InStock");
-        var paymentsPending = await db.PaymentReceipts.CountAsync(p => p.VerificationStatus != "Verified");
-        var dealsOpen = await db.Deals.Where(d => d.Status == DealStatus.Quoted || d.Status == DealStatus.Deposited).Include(d => d.HandoverChecklist).ToListAsync();
+        var activeLeads = await db.Leads.AsNoTracking().CountAsync(l => l.Stage != LeadStage.Delivered && l.Stage != LeadStage.Lost);
+        var scheduledTd = await db.TestDrives.AsNoTracking().CountAsync(t => t.Status == TestDriveStatus.Scheduled);
+        var quotesTotal = await db.ShowroomQuotations.AsNoTracking().CountAsync();
+        var quotesPending = await db.ShowroomQuotations.AsNoTracking().CountAsync(q => q.ApprovalStatus == "PendingManager" || q.ApprovalStatus == "PendingDirector");
+        var vinReserved = await db.VehicleUnits.AsNoTracking().CountAsync(v => v.Status == "Reserved");
+        var vinInStock = await db.VehicleUnits.AsNoTracking().CountAsync(v => v.Status == "InStock");
+        var paymentsPending = await db.PaymentReceipts.AsNoTracking().CountAsync(p => p.VerificationStatus != "Verified");
+        var dealsOpen = await db.Deals.AsNoTracking().Where(d => d.Status == DealStatus.Quoted || d.Status == DealStatus.Deposited).Include(d => d.HandoverChecklist).ToListAsync();
         var handoverPending = dealsOpen.Count(d => d.HandoverChecklist == null || d.HandoverChecklist.PdiPassedCount < d.HandoverChecklist.PdiTotalCount || !d.HandoverChecklist.VinVerified);
         var platePending = dealsOpen.Count(d => string.IsNullOrWhiteSpace(d.LicensePlate) || d.Remaining > 0);
-        var deliveredCount = await db.Deals.CountAsync(d => d.Status == DealStatus.Delivered);
-        var agingOver60 = await db.VehicleUnits.CountAsync(v => v.Status != "Delivered" && v.ArrivalDate <= DateTime.Today.AddDays(-60));
+        var deliveredCount = await db.Deals.AsNoTracking().CountAsync(d => d.Status == DealStatus.Delivered);
+        var agingOver60 = await db.VehicleUnits.AsNoTracking().CountAsync(v => v.Status != "Delivered" && v.ArrivalDate <= DateTime.Today.AddDays(-60));
 
         return new
         {

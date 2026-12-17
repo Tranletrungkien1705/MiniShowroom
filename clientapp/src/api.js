@@ -206,6 +206,25 @@ export const api = {
   retryOutbox: (id) => req(`/system/outbox/${id}/retry`, { method: 'POST' }),
   auditLogs: (params = {}) => req(`/system/audit${buildQuery(params)}`),
 
+  // VIN Unit P&L Waterfall & 3-Party Bank Escrow (F&I)
+  vinPnlSummary: () => req('/vin-pnl/summary'),
+  vinPnlUnits: (params = {}) => req(`/vin-pnl/units${buildQuery(params)}`),
+  simulateVinMargin: (b) => req('/vin-pnl/simulate-margin', { method: 'POST', body: b }),
+  vinPnlEscrow: (params = {}) => req(`/vin-pnl/escrow${buildQuery(params)}`),
+  vinPnlEscrowAudit: (id) => req(`/vin-pnl/escrow/${id}/audit`),
+  advanceEscrowDisbursement: (id, b = {}) => req(`/vin-pnl/escrow/${id}/advance-disbursement`, { method: 'POST', body: b }),
+  batchDisburseEscrow: (b) => req('/vin-pnl/escrow/batch-disburse', { method: 'POST', body: b }),
+
+  // 160-Point Used-Car Trade-In Appraisal & Contract Offset
+  tradeInSummary: () => req('/trade-in/summary'),
+  tradeInAppraisals: (params = {}) => req(`/trade-in/appraisals${buildQuery(params)}`),
+  tradeInAppraisal: (id) => req(`/trade-in/appraisals/${id}`),
+  createTradeInAppraisal: (b) => req('/trade-in/appraisals', { method: 'POST', body: b }),
+  approveTradeInOffer: (id, b) => req(`/trade-in/appraisals/${id}/approve-offer`, { method: 'POST', body: b }),
+  offsetTradeInContract: (id, b) => req(`/trade-in/appraisals/${id}/offset-contract`, { method: 'POST', body: b }),
+  batchApproveTradeIn: (b) => req('/trade-in/appraisals/batch-approve', { method: 'POST', body: b }),
+  tradeInAudit: (id) => req(`/trade-in/appraisals/${id}/audit`),
+
   // Calculator
   calculatorPresets: () => req('/calculator/presets'),
   simulateLoan: (b) => req('/calculator/simulate', { method: 'POST', body: b }),

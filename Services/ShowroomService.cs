@@ -336,7 +336,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             var unit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.OrgId == d.OrgId && u.Vin == d.Vin);
             if (unit != null) { unit.Status = "Delivered"; unit.PdiStatus = "Passed"; }
         }
-        try { await db.SaveChangesAsync(); } catch { /* unique event no already logged */ }
+        try { await db.SaveChangesAsync(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
     }
 
     private sealed record AutoPolicyResult(int policyId, string code, string insurer, decimal premium);
@@ -346,7 +346,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     // ───────────────────────── Models CRUD ─────────────────────────
     public async Task<List<VehicleModel>> ModelsAsync(bool activeOnly = false, string? q = null, string? fuelType = null)
     {
-        var query = db.Models.AsQueryable();
+        var query = db.Models.AsNoTracking();
         if (activeOnly) query = query.Where(m => m.IsActive);
         if (!string.IsNullOrWhiteSpace(fuelType))
             query = query.Where(m => m.FuelType != null && m.FuelType == fuelType.Trim());
@@ -427,7 +427,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     // ───────────────────────── Leads CRUD & Funnel ─────────────────────────
     public async Task<List<Lead>> LeadsAsync(LeadStage? stage, string? q, ShowroomFunnelStage? funnelStage = null)
     {
-        var query = db.Leads.Include(l => l.Model).AsQueryable();
+        var query = db.Leads.AsNoTracking().Include(l => l.Model).AsQueryable();
         if (stage.HasValue) query = query.Where(l => l.Stage == stage.Value);
         if (funnelStage.HasValue) query = query.Where(l => l.FunnelStage == funnelStage.Value);
         var list = await query.ToListAsync();
@@ -653,7 +653,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     // ───────────────────────── Test Drives CRUD ─────────────────────────
     public async Task<List<TestDrive>> TestDrivesAsync(TestDriveStatus? status = null, int? modelId = null, string? q = null)
     {
-        var query = db.TestDrives.Include(t => t.Lead).Include(t => t.Model).AsQueryable();
+        var query = db.TestDrives.AsNoTracking().Include(t => t.Lead).Include(t => t.Model).AsQueryable();
         if (status.HasValue) query = query.Where(t => t.Status == status.Value);
         if (modelId.HasValue) query = query.Where(t => t.ModelId == modelId.Value);
         var list = await query.ToListAsync();
@@ -913,7 +913,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task<List<Deal>> DealsAsync(DealStatus? status, ShowroomFunnelStage? funnelStage = null, string? q = null)
     {
-        var query = db.Deals.Include(d => d.Model).Include(d => d.Lead).Include(d => d.HandoverChecklist).AsQueryable();
+        var query = db.Deals.AsNoTracking().Include(d => d.Model).Include(d => d.Lead).Include(d => d.HandoverChecklist).AsQueryable();
         if (status.HasValue) query = query.Where(d => d.Status == status.Value);
         if (funnelStage.HasValue) query = query.Where(d => d.FunnelStage == funnelStage.Value);
         var list = await query.ToListAsync();
@@ -1040,7 +1040,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task<List<(Deal Deal, HandoverChecklist? Checklist)>> ListHandoverPipelineAsync()
     {
-        var deals = await db.Deals
+        var deals = await db.Deals.AsNoTracking()
             .Include(d => d.Model)
             .Include(d => d.Lead)
             .Include(d => d.HandoverChecklist)
@@ -1053,8 +1053,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     // ───────────────────────── Dashboard & Conversion Funnel BI ─────────────────────────
     public async Task<ShowDash> DashboardAsync()
     {
-        var leads = await db.Leads.ToListAsync();
-        var deals = await db.Deals.ToListAsync();
+        var leads = await db.Leads.AsNoTracking().ToListAsync();
+        var deals = await db.Deals.AsNoTracking().ToListAsync();
         var weekAgo = DateTime.Now.AddDays(-7);
         var monthStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 

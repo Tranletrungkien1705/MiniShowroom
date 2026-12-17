@@ -34,9 +34,10 @@ public sealed class MediaGarbageCollectorService(
                 await RunCleanupCycleAsync(stoppingToken);
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
         {
             // Normal shutdown
+            logger.LogDebug(ex, "MediaGarbageCollector stopped on host cancellation.");
         }
     }
 
@@ -82,9 +83,10 @@ public sealed class MediaGarbageCollectorService(
 
             logger.LogInformation("MediaGarbageCollector deleted {DeletedCount} orphaned MediaAssets.", deleted);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
         {
             // Normal shutdown
+            logger.LogDebug(ex, "MediaGarbageCollector cleanup cycle cancelled.");
         }
         catch (Exception ex)
         {

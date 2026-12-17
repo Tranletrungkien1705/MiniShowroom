@@ -122,9 +122,10 @@ public sealed class PdfLayoutWriter : IDisposable
                 // and throws InvalidOperationException on subsequent assignment. Assign directly inside try/catch.
                 GlobalFontSettings.FontResolver = new MiniShowroomFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // FontResolver was already initialized earlier in the process.
+                Console.Error.WriteLine($"[MiniShowroom] PdfLayoutWriter.EnsureFontResolver: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }

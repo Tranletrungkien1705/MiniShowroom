@@ -185,8 +185,6 @@ tr:hover td { background: #f8fafc; }
   text-decoration: none;
 }
 .btn:hover { background: var(--brand-dk); text-decoration: none; }
-.btn.blue { background: var(--blue); border-color: var(--blue); }
-.btn.blue:hover { background: #084ba3; }
 .btn.teal { background: var(--brand); border-color: var(--brand); color: #fff; }
 .btn.ghost { background: #fff; color: var(--brand); border-color: var(--brand); }
 .btn.ghost:hover { background: var(--brand-soft); }

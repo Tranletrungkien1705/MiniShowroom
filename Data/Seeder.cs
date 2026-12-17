@@ -719,7 +719,7 @@ public static class Seeder
         {
             foreach (var s in sql)
             {
-                try { await ExecutePgDdlAsync(pgConn, s); } catch { }
+                try { await ExecutePgDdlAsync(pgConn, s); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
             }
         }
         finally

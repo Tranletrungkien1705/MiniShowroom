@@ -36,6 +36,8 @@ import VinHoldAndApprovalsPage from './pages/VinHoldAndApprovalsPage'
 import VinHoldDetailPage from './pages/VinHoldDetailPage'
 import PlateRegistrationPage from './pages/PlateRegistrationPage'
 import PlateRegistrationDetailPage from './pages/PlateRegistrationDetailPage'
+import VinPnlEscrowPage from './pages/VinPnlEscrowPage'
+import TradeInAppraisalPage from './pages/TradeInAppraisalPage'
 
 const TIER_1 = 'Tiếp khách & Báo giá'
 const TIER_2 = 'Giữ xe & Giao xe'
@@ -51,10 +53,12 @@ const NAV_ITEMS = [
 
   { path: '/vin-hold-approvals', label: 'Giữ xe 48h & Duyệt giảm giá', group: TIER_2, groupId: 'deals' },
   { path: '/deals', label: 'Đơn hàng & Hợp đồng', group: TIER_2, groupId: 'deals' },
+  { path: '/trade-in-160', label: 'Thu cũ đổi mới (160 điểm)', group: TIER_2, groupId: 'deals' },
   { path: '/payments', label: 'Thu tiền & Mã QR', group: TIER_2, groupId: 'deals' },
   { path: '/handover', label: 'Đổi xe, Phụ kiện & Kiểm tra giao xe', group: TIER_2, groupId: 'deals' },
 
   { path: '/loans', label: 'Hồ sơ vay ngân hàng', group: TIER_3, groupId: 'finance' },
+  { path: '/vin-pnl', label: 'Lãi lỗ VIN & Vay 3 bên', group: TIER_3, groupId: 'finance' },
   { path: '/plate-registration', label: 'Thanh toán & Đăng ký biển số', group: TIER_3, groupId: 'finance' },
   { path: '/reports', label: 'Báo cáo tồn kho & kinh doanh', group: TIER_3, groupId: 'finance' },
 
@@ -516,6 +520,8 @@ export default function App() {
           <Route path="payments/:id" element={<ShowroomPaymentDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="loans" element={<LoansPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="loans/:id" element={<LoanDetailPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="vin-pnl" element={<VinPnlEscrowPage orgVersion={orgVersion} notify={notify} />} />
+          <Route path="trade-in-160" element={<TradeInAppraisalPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="plate-registration" element={<PlateRegistrationPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="plate-registration/:id" element={<PlateRegistrationDetailPage orgVersion={orgVersion} notify={notify} />} />
           <Route path="models" element={<ModelsPage orgVersion={orgVersion} notify={notify} />} />

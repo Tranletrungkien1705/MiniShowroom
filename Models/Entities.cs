@@ -259,7 +259,7 @@ public class HandoverChecklist : IOrgOwned
             var items = JsonSerializer.Deserialize<List<PdiCheckItem>>(string.IsNullOrWhiteSpace(PdiItemsJson) ? "[]" : PdiItemsJson);
             if (items is { Count: > 0 }) return items;
         }
-        catch { /* fallback default */ }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
         return CreateDefaultPdiItems();
     }
 
