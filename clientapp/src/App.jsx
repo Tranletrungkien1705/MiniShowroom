@@ -408,7 +408,7 @@ export default function App() {
     refreshSession()
   }, [])
 
-  useEffect(() => { refreshOrgs() }, [orgVersion])
+  useEffect(() => { if (session.authenticated) refreshOrgs() }, [session.authenticated, orgVersion])
   const onOrgChanged = () => setOrgVersion(v => v + 1)
 
   const handleStartSsoLogin = (url) => {
