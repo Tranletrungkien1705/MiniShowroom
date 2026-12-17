@@ -128,7 +128,11 @@ static bool IsRequestAllowed(AuthorizationHandlerContext ctx)
 }
 var globalPolicy = new AuthorizationPolicyBuilder().RequireAssertion(IsRequestAllowed).Build();
 
-builder.Services.AddAuthorization(o => { o.FallbackPolicy = globalPolicy; });
+builder.Services.AddAuthorization(o =>
+{
+    o.FallbackPolicy = globalPolicy;
+    o.DefaultPolicy = globalPolicy;
+});
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .SetIsOriginAllowed(origin =>
     {

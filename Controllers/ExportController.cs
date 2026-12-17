@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniShowroom.Services;
 
 namespace MiniShowroom.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/v1/export")]
 public class ExportController(IShowroomExportService exportSvc) : ControllerBase

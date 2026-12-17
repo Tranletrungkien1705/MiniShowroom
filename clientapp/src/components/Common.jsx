@@ -155,7 +155,9 @@ export function saveShowroomMediaBundle(scopeKey, bundle) {
       videos: String(bundle?.videos || ''),
       pdfs: String(bundle?.pdfs || ''),
     }))
-  } catch {}
+  } catch (err) {
+    console.warn('Không lưu được media bundle vào localStorage:', err)
+  }
 }
 
 export async function uploadShowroomMediaFile(file, title = 'showroom') {
@@ -172,7 +174,9 @@ export async function uploadShowroomMediaFile(file, title = 'showroom') {
         return { url: json.url, mediaType }
       }
     }
-  } catch {}
+  } catch (err) {
+    console.warn('Upload media lên server thất bại, dùng chế độ đọc tệp cục bộ:', err)
+  }
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('Không đọc được tệp đã chọn.'))

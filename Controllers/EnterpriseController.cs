@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniShowroom.Models;
 using MiniShowroom.Services;
 
 namespace MiniShowroom.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

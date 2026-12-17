@@ -7,6 +7,7 @@ using MiniShowroom.Models;
 
 namespace MiniShowroom.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/v1/media")]
 public class MediaController(AppDbContext db) : ControllerBase

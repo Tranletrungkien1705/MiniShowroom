@@ -416,8 +416,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         if (await db.Deals.AnyAsync(d => d.ModelId == id) || await db.TestDrives.AnyAsync(t => t.ModelId == id))
             return (false, "Mẫu xe đã phát sinh lịch lái thử hoặc thương vụ — vui lòng chọn Ngừng bán thay vì xóa.");
 
-        foreach (var lead in await db.Leads.Where(l => l.ModelId == id).ToListAsync())
-            lead.ModelId = null;
+        await db.Leads.Where(l => l.ModelId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.ModelId, (int?)null));
 
         db.Models.Remove(m);
         await db.SaveChangesAsync();
@@ -1046,6 +1046,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             .Include(d => d.HandoverChecklist)
             .Where(d => d.Status != DealStatus.Cancelled)
             .OrderByDescending(d => d.CreatedAt)
+            .AsNoTracking()
             .ToListAsync();
         return deals.Select(d => (d, d.HandoverChecklist)).ToList();
     }
@@ -1096,9 +1097,9 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             tdsQuery = tdsQuery.Where(t => t.ScheduledAt <= end);
         }
 
-        var leads = await leadsQuery.ToListAsync();
-        var deals = await dealsQuery.ToListAsync();
-        var tds = await tdsQuery.ToListAsync();
+        var leads = await leadsQuery.AsNoTracking().ToListAsync();
+        var deals = await dealsQuery.AsNoTracking().ToListAsync();
+        var tds = await tdsQuery.AsNoTracking().ToListAsync();
 
         if (!string.IsNullOrWhiteSpace(salesPerson))
         {

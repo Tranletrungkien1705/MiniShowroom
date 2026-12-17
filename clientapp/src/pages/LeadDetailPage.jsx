@@ -330,6 +330,7 @@ export function TestDriveFormModal({ leadId, initial, models, defaultModelId, le
         <div className="row">
           <Field label="Mẫu xe *">
             <select value={f.modelId} onChange={e => up('modelId', e.target.value)}>
+              {models.length === 0 && <option value="">-- Chưa có mẫu xe --</option>}
               {models.map(m => <option key={m.id} value={m.id}>{m.name} ({m.code})</option>)}
             </select>
           </Field>
@@ -441,11 +442,13 @@ export function DealFormModal({ leadId, leadProvince = 'HN', initial, models, pr
         <div className="row">
           <Field label="Mẫu xe">
             <select disabled={isEdit} value={f.modelId} onChange={e => up('modelId', e.target.value)}>
+              {models.length === 0 && <option value="">-- Chưa có mẫu xe --</option>}
               {models.map(md => <option key={md.id} value={md.id}>{md.name} — {fmtMoney(md.listPrice)}</option>)}
             </select>
           </Field>
           <Field label="Tỉnh/TP đăng ký (LPTB & Biển số)">
             <select value={f.provinceCode} onChange={e => up('provinceCode', e.target.value)}>
+              {provinces.length === 0 && <option value="">-- Chưa có tỉnh/TP --</option>}
               {provinces.map(p => <option key={p.code} value={p.code}>{p.name} ({p.feeZone})</option>)}
             </select>
           </Field>
