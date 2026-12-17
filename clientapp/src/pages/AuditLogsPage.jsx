@@ -45,7 +45,7 @@ export default function AuditLogsPage({ orgVersion, notify }) {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Nhật ký Kiểm toán &amp; Chuyển trạng thái (Audit Trail)</h1>
+          <h1 style={{ margin: 0 }}>Nhật ký theo dõi thay đổi &amp; Chuyển trạng thái</h1>
           <div className="muted" style={{ fontSize: 12.5 }}>Lưu vết phê duyệt chiết khấu, đổi VIN, xác nhận phiếu thu, giải ngân ngân hàng &amp; hoàn tất bàn giao PDI</div>
         </div>
         <div className="sp" />
