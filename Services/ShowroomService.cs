@@ -775,7 +775,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         d.AnnualInterestRate = input.AnnualInterestRate > 0 ? input.AnnualInterestRate : d.AnnualInterestRate;
         d.ExpectedDelivery = input.ExpectedDelivery;
         d.Color = input.Color?.Trim();
-        d.SalesPerson = input.SalesPerson?.Trim();
+        if (!string.IsNullOrWhiteSpace(input.SalesPerson)) d.SalesPerson = input.SalesPerson.Trim();
         if (!string.IsNullOrWhiteSpace(input.BuyerName)) d.BuyerName = input.BuyerName.Trim();
         if (!string.IsNullOrWhiteSpace(input.BuyerPhone)) d.BuyerPhone = input.BuyerPhone.Trim();
         if (!string.IsNullOrWhiteSpace(input.BuyerIdNo)) d.BuyerIdNo = input.BuyerIdNo.Trim();

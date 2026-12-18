@@ -904,6 +904,11 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         if (loan is null) return null;
         var prev = loan.Status;
         var next = nextStatus.Trim();
+        if (string.Equals(prev, "Disbursed", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(prev, "Rejected", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Hồ sơ vay {loan.LoanNo} đã ở trạng thái kết thúc ({prev}), không thể chuyển sang {next}.");
+        if (string.Equals(prev, next, StringComparison.OrdinalIgnoreCase))
+            return loan;
         var deal = await db.Deals.Include(d => d.HandoverChecklist).Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == loan.DealId);
 
         if (next == "GuaranteeIssued")

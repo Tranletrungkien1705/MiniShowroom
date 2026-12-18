@@ -114,42 +114,50 @@ export default function HandoverDetailPage({ orgVersion, notify }) {
     })
   }
 
+  const persistChecklist = async () => {
+    const r = await api.saveHandover(hc.dealId, {
+      vinVerified: hc.vinVerified,
+      engineNoVerified: hc.engineNoVerified,
+      chassisNoVerified: hc.chassisNoVerified,
+      pdiItems: hc.pdiItems,
+      pdiInspector: hc.pdiInspector,
+      depositCleared: hc.depositCleared,
+      bankDisbursementCleared: hc.bankDisbursementCleared,
+      einvoiceNo: hc.einvoiceNo,
+      einvoiceIssued: hc.einvoiceIssued,
+      accessoriesVerified: hc.accessoriesVerified,
+      accessoriesNote: hc.accessoriesNote,
+      customerSignOffName: hc.customerSignOffName,
+      handoverNotes: hc.handoverNotes
+    })
+    const items20 = normalizePdi20(r.data.handover?.pdiItems || hc.pdiItems)
+    setHc({
+      ...r.data.handover,
+      pdiItems: items20,
+      pdiPassedCount: items20.filter(x => x.checked).length,
+      pdiTotalCount: items20.length
+    })
+    return r
+  }
+
   const saveChecklist = async () => {
-    if (!hc) return
+    if (!hc) return false
     setSaving(true)
     try {
-      const r = await api.saveHandover(hc.dealId, {
-        vinVerified: hc.vinVerified,
-        engineNoVerified: hc.engineNoVerified,
-        chassisNoVerified: hc.chassisNoVerified,
-        pdiItems: hc.pdiItems,
-        pdiInspector: hc.pdiInspector,
-        depositCleared: hc.depositCleared,
-        bankDisbursementCleared: hc.bankDisbursementCleared,
-        einvoiceNo: hc.einvoiceNo,
-        einvoiceIssued: hc.einvoiceIssued,
-        accessoriesVerified: hc.accessoriesVerified,
-        accessoriesNote: hc.accessoriesNote,
-        customerSignOffName: hc.customerSignOffName,
-        handoverNotes: hc.handoverNotes
-      })
-      const items20 = normalizePdi20(r.data.handover?.pdiItems || hc.pdiItems)
-      setHc({
-        ...r.data.handover,
-        pdiItems: items20,
-        pdiPassedCount: items20.filter(x => x.checked).length,
-        pdiTotalCount: items20.length
-      })
+      const r = await persistChecklist()
       notify(true, r.data.msg)
-    } catch (e) { notify(false, e.message) }
-    finally { setSaving(false) }
+      return true
+    } catch (e) {
+      notify(false, e.message)
+      return false
+    } finally { setSaving(false) }
   }
 
   const completeDelivery = async () => {
     if (!hc) return
     setSaving(true)
     try {
-      await saveChecklist()
+      await persistChecklist()
       const r = await api.completeHandover(hc.dealId)
       notify(true, r.data.msg)
       loadAll()

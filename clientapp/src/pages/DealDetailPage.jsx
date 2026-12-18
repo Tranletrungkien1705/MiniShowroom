@@ -47,7 +47,8 @@ export default function DealDetailPage({ orgVersion, notify }) {
     loanTermMonths: 60,
     annualInterestRate: 7.9,
     expectedDelivery: '',
-    color: ''
+    color: '',
+    salesPerson: ''
   })
 
   // Cancel inline state
@@ -125,7 +126,8 @@ export default function DealDetailPage({ orgVersion, notify }) {
         loanTermMonths: deal.loanTermMonths ?? 60,
         annualInterestRate: deal.annualInterestRate ?? 7.9,
         expectedDelivery: deal.expectedDelivery ? deal.expectedDelivery.slice(0, 10) : '',
-        color: deal.color || ''
+        color: deal.color || '',
+        salesPerson: deal.salesPerson || ''
       })
       setAssignForm({
         vin: deal.vin || '',
@@ -235,7 +237,8 @@ export default function DealDetailPage({ orgVersion, notify }) {
         loanTermMonths: Number(dealForm.loanTermMonths || 60),
         annualInterestRate: Number(dealForm.annualInterestRate || 7.9),
         expectedDelivery: dealForm.expectedDelivery || null,
-        color: dealForm.color || selModel?.color || null
+        color: dealForm.color || selModel?.color || null,
+        salesPerson: dealForm.salesPerson || null
       }
       if (isNew) {
         const res = await api.createDeal(payload)
