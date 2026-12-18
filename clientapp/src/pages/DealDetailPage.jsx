@@ -270,10 +270,12 @@ export default function DealDetailPage({ orgVersion, notify }) {
     if (hc) {
       const nextNote = [hc.accessoriesNote, `${pkg.packageName} (${fmtMoney(pkg.retailPrice)})`].filter(Boolean).join(' · ')
       try {
-        await api.saveHandover(d.id, { ...hc, accessoriesNote: nextNote })
+        const res = await api.saveHandover(d.id, { ...hc, accessoriesNote: nextNote })
+        setHc(res.data?.handover || { ...hc, accessoriesNote: nextNote })
         flash(true, `Đã bổ sung gói "${pkg.packageName}" vào danh sách phụ kiện (nhấn Lưu cập nhật ở Tab 1 để chốt tổng tiền mới).`)
-        loadDeal()
       } catch (ex) { flash(false, ex.message) }
+    } else {
+      flash(true, `Đã cộng gói "${pkg.packageName}" vào tổng phụ kiện (nhấn Lưu cập nhật ở Tab 1 để chốt tổng tiền mới).`)
     }
   }
 
@@ -658,7 +660,7 @@ export default function DealDetailPage({ orgVersion, notify }) {
                       <tr key={p.id}>
                         <td><span className="pill">{p.promoCode || p.code}</span></td>
                         <td><strong>{p.promoName || p.name}</strong><div className="muted" style={{ fontSize: 11.5 }}>{p.description || 'Áp dụng tại Showroom 3S'}</div></td>
-                        <td className="right"><strong>{p.discountAmount ? fmtMoney(p.discountAmount) : `${p.discountPct || 0}%`}</strong></td>
+                        <td className="right"><strong>{p.discountType === 'Percent' ? `${p.discountValue || 0}%` : fmtMoney(p.discountValue || 0)}</strong></td>
                       </tr>
                     ))}
                   </tbody>

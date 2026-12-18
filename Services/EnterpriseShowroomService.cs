@@ -836,7 +836,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         var deal = await db.Deals.Include(d => d.HandoverChecklist).Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == r.DealId);
         if (deal != null)
         {
-            if (r.ReceiptType == "Deposit")
+            if (r.ReceiptType is "Deposit" or "Counterpart" or "TradeInOffset")
             {
                 deal.DepositAmount += r.Amount;
                 deal.DepositAt ??= DateTime.Now;
