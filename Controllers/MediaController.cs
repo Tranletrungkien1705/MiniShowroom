@@ -56,4 +56,16 @@ public class MediaController(AppDbContext db) : ControllerBase
         Response.Headers["Cache-Control"] = "public, max-age=3600";
         return File(Convert.FromBase64String(a.Base64Data), a.ContentType);
     }
+
+    [Authorize]
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = "Thiếu mã ảnh." });
+        var a = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (a == null) return NotFound();
+        db.MediaAssets.Remove(a);
+        await db.SaveChangesAsync(ct);
+        return Ok(new { ok = true, id });
+    }
 }
