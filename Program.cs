@@ -219,7 +219,8 @@ app.Use(async (ctx, next) =>
         if (org != null)
         {
             ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
-            ctx.Items[ApiKeyOkItem] = true;
+            // Khóa mặc định nằm trong mã nguồn nên không được coi là xác thực ở Production.
+            if (!(app.Environment.IsProduction() && key == TenantContext.DefaultApiKey)) ctx.Items[ApiKeyOkItem] = true;
         }
     }
     await next();

@@ -107,9 +107,10 @@ export const api = {
   orgs: () => req('/orgs'),
   registerOrg: (nameOrBody) => req('/api/orgs/register', { method: 'POST', body: typeof nameOrBody === 'string' ? { name: nameOrBody } : nameOrBody }),
   updateOrg: (id, body) => req(`/orgs/${id}`, { method: 'PUT', body }),
-  switchOrg: async (apiKey) => {
-    const r = await req('/orgs/switch', { method: 'POST', body: { apiKey } })
-    setClientApiKey(r.data.apiKey)
+  // target: { orgId } hoặc { apiKey } (showroom vừa tạo). Server giữ lựa chọn trong cookie.
+  switchOrg: async (target) => {
+    const r = await req('/orgs/switch', { method: 'POST', body: target })
+    setClientApiKey('')
     return r
   },
   resetOrg: async () => {

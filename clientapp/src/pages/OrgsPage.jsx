@@ -65,7 +65,7 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify, session }) 
           try { localStorage.setItem(consentKey(session), '1') } catch { /* ignore */ }
         } catch (ce) { consentFailed = ce.message || 'Không ghi được đồng thuận NĐ 13.' }
       }
-      await api.switchOrg(res.data.apiKey)
+      await api.switchOrg({ apiKey: res.data.apiKey })
       setForm(EMPTY_FORM)
       if (consentFailed) notify(false, `Đã tạo "${res.data.name}" nhưng CHƯA ghi được đồng thuận NĐ 13: ${consentFailed}`)
       else notify(true, `Đã tạo và chuyển sang "${res.data.name}"`)
@@ -99,7 +99,7 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify, session }) 
   const handleSwitch = async (org) => {
     setBusy(true); setErr('')
     try {
-      await api.switchOrg(org.apiKey)
+      await api.switchOrg({ orgId: org.id })
       notify(true, `Đã chuyển sang showroom: ${org.name}`)
       onOrgChanged()
     } catch (ex) {
@@ -171,7 +171,7 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify, session }) 
             <dl className="dl">
               <dt>Tên hiện tại</dt><dd><strong>{data.currentOrgName}</strong></dd>
               <dt>Mã tổ chức</dt><dd><span className="pill">{data.currentOrgId}</span></dd>
-              <dt>Khóa truy cập</dt><dd><code>{data.currentApiKey}</code></dd>
+              <dt>Khóa truy cập</dt><dd><code>{data.currentApiKey || '••••••••'}</code></dd>
             </dl>
           ) : <p className="muted">Đang tải…</p>}
         </div>
@@ -192,7 +192,7 @@ export default function OrgsPage({ orgVersion, onOrgChanged, notify, session }) 
             {(data?.items || []).map(o => (
               <tr key={o.id} onDoubleClick={() => setEditing({ ...o })} style={{ cursor: 'pointer' }} title="Nhấp đúp để xem / sửa chi tiết">
                 <td><strong>{o.name}</strong>{o.taxCode ? <div className="muted" style={{ fontSize: 12 }}>MST: {o.taxCode}</div> : null}</td>
-                <td><code>{o.apiKey}</code></td>
+                <td><code>{o.apiKey || '••••••••'}</code></td>
                 <td>{fmtDateTime(o.createdAt)}</td>
                 <td>{o.isCurrent ? <Badge text="Đang chọn" css="success" /> : <Badge text="Sẵn sàng" css="secondary" />}</td>
                 <td className="right">

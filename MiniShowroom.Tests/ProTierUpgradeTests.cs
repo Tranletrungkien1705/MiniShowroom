@@ -305,6 +305,20 @@ public sealed class ProTierUpgradeTests : IClassFixture<ExportEndpointsTests.Sho
     }
 
     [Fact]
+    public async Task Orgs_NonAdmin_CannotSeeKeysNorSwitchById()
+    {
+        using var factory = new ShowroomPlatformWebFactory();
+        using var staff = factory.CreateRoleClient("Lễ tân");
+        var orgs = await staff.GetFromJsonAsync<JsonElement>("/api/v1/orgs");
+        Assert.Equal(JsonValueKind.Null, orgs.GetProperty("currentApiKey").ValueKind);
+        Assert.All(orgs.GetProperty("items").EnumerateArray(), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("apiKey").ValueKind));
+        var orgId = orgs.GetProperty("currentOrgId").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.PostAsJsonAsync("/api/v1/orgs/switch", new { orgId })).StatusCode);
+        using var admin = factory.CreateRoleClient("Admin");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/v1/orgs/switch", new { orgId })).StatusCode);
+    }
+
+    [Fact]
     public async Task HandoverApi_ReturnsPdiChecklistAndTt78XmlPreview()
     {
         var list = await _client.GetFromJsonAsync<List<JsonElement>>("/api/v1/handovers");

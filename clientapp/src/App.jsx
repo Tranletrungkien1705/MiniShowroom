@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { api, setClientApiKey } from './api'
+import { api } from './api'
 import { Flash, Modal, Toast } from './components/Common'
 import {
   VinaNotifBell,
@@ -162,10 +162,10 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
     }
   }
 
-  const handleQuickOrgSwitch = async (apiKey) => {
-    if (apiKey === '__manage__') { navigate('/orgs'); return }
+  const handleQuickOrgSwitch = async (orgId) => {
+    if (orgId === '__manage__') { navigate('/orgs'); return }
     try {
-      const res = await api.switchOrg(apiKey)
+      const res = await api.switchOrg({ orgId })
       notify(true, `Đã chuyển Showroom: ${res.data.name}`)
       onOrgChanged()
     } catch (e) { notify(false, e.message) }
@@ -196,8 +196,8 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
             <VinaNotifBell />
             <VinaLanguageSwitcher />
             <div className="nav-org">
-              <select aria-label="Chuyển Showroom" value={orgState?.currentApiKey || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
-                {(orgState?.items || []).map(o => <option key={o.id} value={o.apiKey}>{o.name}</option>)}
+              <select aria-label="Chuyển Showroom" value={orgState?.currentOrgId || ''} onChange={e => handleQuickOrgSwitch(e.target.value)}>
+                {(orgState?.items || []).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                 <option value="__manage__">+ Quản lý Showroom…</option>
               </select>
             </div>
@@ -386,7 +386,6 @@ export default function App() {
   const refreshOrgs = () => {
     api.orgs().then(r => {
       setOrgState(r.data)
-      if (r.data?.currentApiKey) setClientApiKey(r.data.currentApiKey)
     }).catch(() => {})
   }
 

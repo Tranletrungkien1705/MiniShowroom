@@ -31,12 +31,14 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     {
         var orgs = await db.Orgs.AsNoTracking().IgnoreQueryFilters().OrderBy(o => o.CreatedAt).ToListAsync();
         var cur = orgs.FirstOrDefault(o => o.Id == tenant.OrgId) ?? orgs.FirstOrDefault();
+        // Khóa API chỉ trả cho quản trị viên và chỉ của showroom đang chọn.
+        var curKey = TenantContext.IsAdmin(User) ? cur?.ApiKey : null;
         return Ok(new
         {
             currentOrgId = tenant.OrgId,
             currentOrgName = cur?.Name ?? "Demo Showroom",
-            currentApiKey = cur?.ApiKey ?? TenantContext.DefaultApiKey,
-            items = orgs.Select(o => new OrgDto(o.Id, o.Name, o.ApiKey, o.CreatedAt, o.Id == tenant.OrgId, o.TaxCode, o.LegalName, o.Address, o.Network, o.LogoUrl)).ToList()
+            currentApiKey = curKey,
+            items = orgs.Select(o => new OrgDto(o.Id, o.Name, o.Id == cur?.Id ? curKey : null, o.CreatedAt, o.Id == tenant.OrgId, o.TaxCode, o.LegalName, o.Address, o.Network, o.LogoUrl)).ToList()
         });
     }
 
@@ -59,15 +61,20 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     [HttpPost("orgs/switch")]
     public async Task<IActionResult> SwitchOrg([FromBody] SwitchOrgReq r)
     {
-        if (string.IsNullOrWhiteSpace(r.ApiKey))
-            return BadRequest(new { error = "Cần ApiKey để chuyển showroom." });
-        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.ApiKey == r.ApiKey.Trim());
+        // Chọn theo mã tổ chức cần quyền quản trị; người giữ khóa API thì chỉ vào được tổ chức của khóa đó.
+        if (r.OrgId is null && string.IsNullOrWhiteSpace(r.ApiKey))
+            return BadRequest(new { error = "Cần chọn tổ chức." });
+        if (r.OrgId is not null && !TenantContext.IsAdmin(User))
+            return StatusCode(403, new { error = "Chỉ quản trị viên được chuyển tổ chức." });
+        var key = r.ApiKey?.Trim();
+        var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => r.OrgId != null ? o.Id == r.OrgId : o.ApiKey == key);
         if (org == null) return NotFound(new { error = "Không tìm thấy tổ chức/showroom." });
 
         var opt = new CookieOptions { IsEssential = true, Expires = DateTimeOffset.UtcNow.AddDays(30), SameSite = SameSiteMode.Lax };
-        Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, opt);
+        // HttpOnly: cookie này mang khóa API nên script trong trang không được đọc.
+        Response.Cookies.Append(TenantContext.CookieName, org.ApiKey, new CookieOptions { IsEssential = true, HttpOnly = true, Expires = opt.Expires, SameSite = opt.SameSite });
         Response.Cookies.Append("org_name", org.Name, opt);
-        return Ok(new { ok = true, orgId = org.Id, name = org.Name, apiKey = org.ApiKey });
+        return Ok(new { ok = true, orgId = org.Id, name = org.Name });
     }
 
     [HttpPost("orgs/reset")]
@@ -75,7 +82,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     {
         Response.Cookies.Delete(TenantContext.CookieName);
         Response.Cookies.Delete("org_name");
-        return Ok(new { ok = true, orgId = TenantContext.DefaultOrgId, name = "Demo Showroom", apiKey = TenantContext.DefaultApiKey });
+        return Ok(new { ok = true, orgId = TenantContext.DefaultOrgId, name = "Demo Showroom" });
     }
 
     // ───────────────────────── Dashboard ─────────────────────────
@@ -648,7 +655,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
 
 // ───────────────────────── DTOs & request records ─────────────────────────
 public record PagedResult<T>(List<T> Items, int Total, int Page, int PageSize, int TotalPages);
-public record OrgDto(Guid Id, string Name, string ApiKey, DateTime CreatedAt, bool IsCurrent, string? TaxCode = null, string? LegalName = null, string? Address = null, string? Network = null, string? LogoUrl = null);
+public record OrgDto(Guid Id, string Name, string? ApiKey, DateTime CreatedAt, bool IsCurrent, string? TaxCode = null, string? LegalName = null, string? Address = null, string? Network = null, string? LogoUrl = null);
 public record UpdateOrgReq(string Name, string? TaxCode, string? LegalName, string? Address, string? Network, string? LogoUrl);
 public record DashboardDto(int Leads, int Active, int TestDrivesWeek, int DealsOpen, decimal RevenueMonth, List<FunnelDto> Funnel, List<FunnelDto> EnterpriseFunnel);
 public record FunnelDto(int Stage, string StageText, int Count);
@@ -674,7 +681,7 @@ public record DealDto(int Id, string Code, int LeadId, string? LeadName, int Mod
     string? EinvoiceNo, string? InsurancePolicyCode, string? WarrantyStampCode, string? LoyaltyInfo);
 public record LeadDetailDto(LeadDto Lead, List<TestDriveDto> TestDrives, List<DealDto> Deals);
 
-public class SwitchOrgReq { public string ApiKey { get; set; } = ""; }
+public class SwitchOrgReq { public Guid? OrgId { get; set; } public string? ApiKey { get; set; } }
 public class ModelReq
 {
     public string Name { get; set; } = ""; public string? Code { get; set; } public string? Variant { get; set; }
