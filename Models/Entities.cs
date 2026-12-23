@@ -71,6 +71,16 @@ public class MediaAsset
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>Danh sách ảnh, video, PDF gắn với một hồ sơ (payment:12, handover:5...). Tệp nằm ở kho ảnh, ở đây chỉ giữ đường dẫn.</summary>
+public class MediaBundle : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ScopeKey { get; set; } = "";
+    public string Json { get; set; } = "{}";
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Khách hàng tiềm năng (lead) — trung tâm phễu bán hàng.</summary>
 public class Lead : IOrgOwned
 {

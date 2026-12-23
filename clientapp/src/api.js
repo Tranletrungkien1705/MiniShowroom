@@ -251,7 +251,7 @@ export const api = {
 
 export const fmtMoney = (n) => (n ?? 0).toLocaleString('vi-VN') + ' ₫'
 export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'
-export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '—'
+export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'
 
 export const STAGES = ['Mới', 'Đã liên hệ', 'Đã lái thử', 'Đã báo giá', 'Đã đặt cọc', 'Đã giao xe', 'Mất khách']
 export const FUNNEL_STAGES = [

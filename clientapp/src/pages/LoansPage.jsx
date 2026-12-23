@@ -60,7 +60,7 @@ export default function LoansPage({ orgVersion, notify }) {
     try {
       const r = await api.createLoan({
         dealId: Number(form.dealId), bankCode: form.bankCode, loanAmount: Number(form.loanAmount) || 0,
-        termMonths: Number(form.termMonths) || 60, interestRatePct: Number(form.interestRatePct) || 7.9, note: form.note
+        termMonths: Number(form.termMonths) || 60, interestRatePct: form.interestRatePct === '' ? null : Number(form.interestRatePct), note: form.note
       })
       notify(true, `Đã nộp hồ sơ vay ${r.data.loanNo}`)
       setCreateOpen(false)

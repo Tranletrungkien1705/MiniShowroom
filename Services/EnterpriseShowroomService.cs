@@ -580,9 +580,10 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     {
         if (string.IsNullOrWhiteSpace(input.CustomerName) || string.IsNullOrWhiteSpace(input.BrandModel))
             throw new InvalidOperationException("Cần Tên khách hàng và Xe cũ (Trade-in).");
+        var prefix = $"TDIN-{DateTime.Now:yyMMdd}-";
         var e = id is > 0
             ? await db.TradeInAppraisals.FirstOrDefaultAsync(x => x.Id == id) ?? throw new InvalidOperationException("Không tìm thấy phiếu thẩm định xe cũ.")
-            : new TradeInAppraisal { OrgId = Org, AppraisalNo = $"TDIN-{DateTime.Now:yyMMdd}-{await db.TradeInAppraisals.CountAsync() + 1:D2}" };
+            : new TradeInAppraisal { OrgId = Org, AppraisalNo = DocNo.Next(await db.TradeInAppraisals.Where(x => x.AppraisalNo.StartsWith(prefix)).Select(x => x.AppraisalNo).ToListAsync(), prefix, 2) };
         if (e.Id == 0) db.TradeInAppraisals.Add(e);
         if (!string.IsNullOrWhiteSpace(input.AppraisalNo)) e.AppraisalNo = input.AppraisalNo.Trim().ToUpperInvariant();
         e.LeadId = input.LeadId;
@@ -665,10 +666,11 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         var tier = pct > 10m ? "Director" : pct > 5m ? "Manager" : "Auto";
         var status = tier == "Auto" ? "Approved" : tier == "Manager" ? "PendingManager" : "PendingDirector";
 
+        var prefix = $"BG-SR-{DateTime.Now:yyMM}-";
         var q = new ShowroomQuotation
         {
             OrgId = Org,
-            QuoteNo = $"BG-SR-{DateTime.Now:yyMM}-{await db.ShowroomQuotations.CountAsync() + 1:D3}",
+            QuoteNo = DocNo.Next(await db.ShowroomQuotations.Where(x => x.QuoteNo.StartsWith(prefix)).Select(x => x.QuoteNo).ToListAsync(), prefix, 3),
             LeadId = lead.Id,
             ModelId = model.Id,
             CustomerName = lead.Name,
@@ -692,10 +694,22 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         return q;
     }
 
+    private static void RequireQuote(ShowroomQuotation q, string action, params string[] allowed)
+    {
+        if (allowed.Contains(q.ApprovalStatus)) return;
+        var now = q.ApprovalStatus switch
+        {
+            "Approved" => "đã duyệt", "SentToCustomer" => "đã gửi khách", "Accepted" => "khách đã chấp nhận",
+            "Converted" => "đã chuyển thành thương vụ", "Rejected" => "đã bị từ chối", _ => q.ApprovalStatus
+        };
+        throw new InvalidOperationException($"Báo giá {q.QuoteNo} {now}, không thể {action}.");
+    }
+
     public async Task<ShowroomQuotation?> RequestQuotationApprovalAsync(int id)
     {
         var q = await db.ShowroomQuotations.FirstOrDefaultAsync(x => x.Id == id);
         if (q is null) return null;
+        RequireQuote(q, "trình duyệt", "Draft", "Rejected", "PendingManager", "PendingDirector");
         var prev = q.ApprovalStatus;
         q.ApprovalStatus = q.DiscountPct > 10m ? "PendingDirector" : "PendingManager";
         q.ApprovalTier = q.DiscountPct > 10m ? "Director" : "Manager";
@@ -708,6 +722,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     {
         var q = await db.ShowroomQuotations.FirstOrDefaultAsync(x => x.Id == id);
         if (q is null) return null;
+        RequireQuote(q, "phê duyệt", "PendingManager", "PendingDirector");
         var prev = q.ApprovalStatus;
         q.ApprovalStatus = "Approved";
         q.ApprovedBy = string.IsNullOrWhiteSpace(approver) ? (q.ApprovalTier == "Director" ? "Giám đốc Showroom" : "Trưởng phòng KD") : approver.Trim();
@@ -722,6 +737,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Cần nhập lý do từ chối chiết khấu.");
         var q = await db.ShowroomQuotations.FirstOrDefaultAsync(x => x.Id == id);
         if (q is null) return null;
+        RequireQuote(q, "từ chối", "PendingManager", "PendingDirector");
         var prev = q.ApprovalStatus;
         q.ApprovalStatus = "Rejected";
         q.RejectReason = reason.Trim();
@@ -736,6 +752,8 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         if (q is null) return null;
         if (q.DiscountPct > 5m && q.ApprovalStatus is not ("Approved" or "SentToCustomer" or "Accepted"))
             throw new InvalidOperationException($"Báo giá giảm {q.DiscountPct}% (>5%) bắt buộc phải được Phê duyệt ({q.ApprovalTier}) trước khi gửi khách.");
+        if (q.ApprovalStatus is "Rejected" or "Converted")
+            RequireQuote(q, "gửi khách");
         var prev = q.ApprovalStatus;
         q.ApprovalStatus = "SentToCustomer";
         Audit("ShowroomQuotation", q.QuoteNo, "Send", prev, q.ApprovalStatus, q.SalesPerson ?? "sales", "Đã gửi báo giá cho khách hàng");
@@ -750,6 +768,7 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
             throw new InvalidOperationException($"Báo giá {q.QuoteNo} giảm {q.DiscountPct}% chưa được phê duyệt — không thể chốt thành Thương vụ!");
         if (q.ConvertedDealId.HasValue)
             throw new InvalidOperationException($"Báo giá {q.QuoteNo} đã được chuyển thành Deal trước đó.");
+        if (q.ApprovalStatus == "Rejected") RequireQuote(q, "chốt thành thương vụ");
 
         var model = await db.Models.FirstOrDefaultAsync(m => m.Id == q.ModelId) ?? throw new InvalidOperationException("Không tìm thấy mẫu xe.");
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == q.LeadId) ?? throw new InvalidOperationException("Không tìm thấy khách hàng.");
@@ -804,10 +823,12 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     {
         if (amount <= 0) throw new InvalidOperationException("Số tiền thu phải > 0.");
         var deal = await db.Deals.Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == dealId) ?? throw new InvalidOperationException("Không tìm thấy thương vụ.");
+        if (deal.Status == DealStatus.Cancelled) throw new InvalidOperationException($"Thương vụ {deal.Code} đã hủy, không thể lập phiếu thu.");
+        var prefix = $"PT-{DateTime.Now:yyMMdd}-";
         var receipt = new PaymentReceipt
         {
             OrgId = Org,
-            ReceiptNo = $"PT-{DateTime.Now:yyMMdd}-{await db.PaymentReceipts.CountAsync() + 1:D3}",
+            ReceiptNo = DocNo.Next(await db.PaymentReceipts.Where(x => x.ReceiptNo.StartsWith(prefix)).Select(x => x.ReceiptNo).ToListAsync(), prefix, 3),
             DealId = deal.Id,
             DealCode = deal.Code,
             CustomerName = deal.BuyerName ?? deal.Lead?.Name ?? "",
@@ -829,16 +850,19 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         var r = await db.PaymentReceipts.FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return null;
         if (r.VerificationStatus == "Verified") return r;
+        var deal = await db.Deals.Include(d => d.HandoverChecklist).Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == r.DealId);
+        if (deal?.Status == DealStatus.Cancelled)
+            throw new InvalidOperationException($"Thương vụ {deal.Code} đã hủy, không thể xác nhận phiếu {r.ReceiptNo}.");
         r.VerificationStatus = "Verified";
         r.VerifiedBy = string.IsNullOrWhiteSpace(actor) ? "Kế toán trưởng" : actor.Trim();
         r.VerifiedAt = DateTime.Now;
 
-        var deal = await db.Deals.Include(d => d.HandoverChecklist).Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == r.DealId);
         if (deal != null)
         {
             if (r.ReceiptType is "Deposit" or "Counterpart" or "TradeInOffset")
             {
-                deal.DepositAmount += r.Amount;
+                // Khi còn báo giá, DepositAmount là tiền cọc dự kiến; phiếu thật đầu tiên thay số đó, không cộng dồn.
+                deal.DepositAmount = deal.Status == DealStatus.Quoted ? r.Amount : deal.DepositAmount + r.Amount;
                 deal.DepositAt ??= DateTime.Now;
                 if (deal.Status == DealStatus.Quoted)
                 {
@@ -872,11 +896,17 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     {
         if (loanAmount <= 0) throw new InvalidOperationException("Số tiền vay phải > 0.");
         var deal = await db.Deals.Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == dealId) ?? throw new InvalidOperationException("Không tìm thấy thương vụ.");
+        if (deal.Status is DealStatus.Cancelled or DealStatus.Delivered)
+            throw new InvalidOperationException($"Thương vụ {deal.Code} {(deal.Status == DealStatus.Cancelled ? "đã hủy" : "đã giao xe")}, không thể nộp hồ sơ vay.");
+        if (loanAmount > deal.TotalPayable)
+            throw new InvalidOperationException($"Số tiền vay vượt tổng phải trả của thương vụ ({deal.TotalPayable:N0} đ).");
+        if (string.IsNullOrWhiteSpace(bankCode)) throw new InvalidOperationException("Cần chọn ngân hàng.");
+        var prefix = $"LN-{DateTime.Now:yyMMdd}-";
         var bank = await db.BankPartners.FirstOrDefaultAsync(b => b.BankCode == bankCode.Trim().ToUpperInvariant());
         var loan = new LoanApplication
         {
             OrgId = Org,
-            LoanNo = $"LN-{DateTime.Now:yyMMdd}-{await db.LoanApplications.CountAsync() + 1:D3}",
+            LoanNo = DocNo.Next(await db.LoanApplications.Where(x => x.LoanNo.StartsWith(prefix)).Select(x => x.LoanNo).ToListAsync(), prefix, 3),
             DealId = deal.Id,
             DealCode = deal.Code,
             CustomerName = deal.BuyerName ?? deal.Lead?.Name ?? "",
@@ -898,18 +928,26 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         return loan;
     }
 
+    private static readonly string[] LoanSteps = ["CollectingDocs", "Submitted", "Appraised", "GuaranteeIssued", "MortgageRegistered", "Disbursed"];
+
     public async Task<LoanApplication?> TransitionLoanAsync(int id, string nextStatus, string? guaranteeNo, string? rejectReason, string? note)
     {
         var loan = await db.LoanApplications.FirstOrDefaultAsync(x => x.Id == id);
         if (loan is null) return null;
         var prev = loan.Status;
-        var next = nextStatus.Trim();
+        var next = nextStatus?.Trim() ?? "";
         if (string.Equals(prev, "Disbursed", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(prev, "Rejected", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Hồ sơ vay {loan.LoanNo} đã ở trạng thái kết thúc ({prev}), không thể chuyển sang {next}.");
         if (string.Equals(prev, next, StringComparison.OrdinalIgnoreCase))
             return loan;
+        if (Array.IndexOf(LoanSteps, next) <= Array.IndexOf(LoanSteps, prev) && next != "Rejected" || !LoanSteps.Append("Rejected").Contains(next))
+            throw new InvalidOperationException($"Không thể chuyển hồ sơ vay {loan.LoanNo} từ {prev} sang '{next}'.");
+        if (next == "Disbursed" && prev is "CollectingDocs" or "Submitted")
+            throw new InvalidOperationException($"Hồ sơ vay {loan.LoanNo} chưa được ngân hàng thẩm định, chưa thể giải ngân.");
         var deal = await db.Deals.Include(d => d.HandoverChecklist).Include(d => d.Lead).FirstOrDefaultAsync(d => d.Id == loan.DealId);
+        if (deal?.Status == DealStatus.Cancelled && next != "Rejected")
+            throw new InvalidOperationException($"Thương vụ {deal.Code} đã hủy, chỉ có thể từ chối hồ sơ vay.");
 
         if (next == "GuaranteeIssued")
         {
@@ -933,10 +971,11 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
             {
                 deal.BankApproved = true;
                 if (deal.HandoverChecklist != null) deal.HandoverChecklist.BankDisbursementCleared = true;
+                var prefix = $"PT-GN-{DateTime.Now:yyMMdd}-";
                 db.PaymentReceipts.Add(new PaymentReceipt
                 {
                     OrgId = Org,
-                    ReceiptNo = $"PT-GN-{DateTime.Now:yyMMdd}-{await db.PaymentReceipts.CountAsync() + 1:D3}",
+                    ReceiptNo = DocNo.Next(await db.PaymentReceipts.Where(x => x.ReceiptNo.StartsWith(prefix)).Select(x => x.ReceiptNo).ToListAsync(), prefix, 3),
                     DealId = deal.Id, DealCode = deal.Code, CustomerName = loan.CustomerName,
                     ReceiptType = "BankDisbursement", PaymentMethod = "Giải ngân Ngân hàng",
                     BankRefNo = loan.GuaranteeNo, Amount = loan.LoanAmount,
@@ -1204,12 +1243,16 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         if (unit is null) return (false, "Không tìm thấy xe VIN trong kho.", null);
         if (unit.Status is "Delivered" or "Damaged")
             return (false, $"Xe {unit.Vin} đang ở trạng thái {unit.Status}, không thể giữ chỗ 48h.", unit);
+        if (unit.ReservedDealId.HasValue && unit.ReservedDealId != dealId)
+            return (false, $"Xe {unit.Vin} đang giữ cho thương vụ {unit.ReservedDealCode}. Hãy nhả giữ chỗ trước.", unit);
 
         Deal? deal = null;
         if (dealId is > 0)
         {
             deal = await db.Deals.FirstOrDefaultAsync(d => d.Id == dealId.Value);
             if (deal is null) return (false, "Không tìm thấy thương vụ liên kết.", unit);
+            if (deal.Status is DealStatus.Cancelled or DealStatus.Delivered)
+                return (false, $"Thương vụ {deal.Code} đã đóng, không thể giữ xe.", unit);
             unit.ReservedDealId = deal.Id;
             unit.ReservedDealCode = deal.Code;
             if (string.IsNullOrWhiteSpace(deal.Vin))
@@ -1235,6 +1278,12 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         var unit = await db.VehicleUnits.FirstOrDefaultAsync(v => v.Id == vehicleId);
         if (unit is null) return (false, "Không tìm thấy xe VIN.", null);
         var prev = unit.Status;
+        if (prev is not ("Reserved" or "Allocated"))
+            return (false, $"Xe {unit.Vin} không ở trạng thái giữ chỗ nên không có gì để nhả.", unit);
+        var holder = await db.Deals.FirstOrDefaultAsync(d => d.Vin == unit.Vin && d.Status != DealStatus.Cancelled);
+        if (holder?.Status == DealStatus.Delivered)
+            return (false, $"Xe {unit.Vin} đã giao theo thương vụ {holder.Code}.", unit);
+        if (holder != null) { holder.Vin = null; holder.EngineNo = null; holder.ChassisNo = null; }
         unit.Status = "InStock";
         unit.ReservedDealId = null;
         unit.ReservedDealCode = null;
@@ -1251,7 +1300,11 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
         var deal = await db.Deals.Include(d => d.HandoverChecklist).FirstOrDefaultAsync(d => d.Id == dealId);
         if (deal is null) return (false, "Không tìm thấy thương vụ.", null);
 
+        if (deal.Status == DealStatus.Cancelled) return (false, "Thương vụ đã hủy, không thể đăng ký biển số.", deal);
+
         var plate = licensePlate.Trim().ToUpperInvariant();
+        if (await db.Deals.AnyAsync(d => d.Id != dealId && d.Status != DealStatus.Cancelled && d.LicensePlate == plate))
+            return (false, $"Biển số {plate} đã gán cho thương vụ khác.", deal);
         deal.LicensePlate = plate;
         if (!string.IsNullOrWhiteSpace(einvoiceNo))
         {

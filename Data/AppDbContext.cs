@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
     public DbSet<Org> Orgs => Set<Org>();
     public DbSet<VehicleModel> Models => Set<VehicleModel>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+    public DbSet<MediaBundle> MediaBundles => Set<MediaBundle>();
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<TestDrive> TestDrives => Set<TestDrive>();
     public DbSet<Deal> Deals => Set<Deal>();
@@ -42,6 +43,7 @@ public class AppDbContext : DbContext
         if (Database.IsNpgsql()) b.HasDefaultSchema("minishowroom");
         b.Entity<Org>().HasIndex(x => x.ApiKey).IsUnique();
         b.Entity<MediaAsset>().HasKey(x => x.Id);
+        b.Entity<MediaBundle>(e => { e.HasIndex(x => new { x.OrgId, x.ScopeKey }).IsUnique(); e.HasQueryFilter(x => x.OrgId == _orgId); });
         b.Entity<VehicleModel>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
@@ -172,6 +174,7 @@ public class AppDbContext : DbContext
     private void StampOrg()
     {
         foreach (var e in ChangeTracker.Entries<IOrgOwned>())
-            if (e.State == EntityState.Added && e.Entity.OrgId == Guid.Empty) e.Entity.OrgId = _orgId;
+            if (e.State == EntityState.Added) e.Entity.OrgId = _orgId;   // không nhận mã tổ chức từ thân yêu cầu
+            else if (e.State == EntityState.Modified && e.Property(x => x.OrgId).IsModified) e.Entity.OrgId = e.Property(x => x.OrgId).OriginalValue;
     }
 }

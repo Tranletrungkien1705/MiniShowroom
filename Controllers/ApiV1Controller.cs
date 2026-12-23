@@ -255,7 +255,8 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     public async Task<IActionResult> Advance(int id, [FromBody] AdvanceReq r)
     {
         var to = (LeadStage)r.To;
-        await svc.AdvanceAsync(id, to);
+        try { await svc.AdvanceAsync(id, to); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
         await InvalidateDashCacheAsync();
         return Ok(new { ok = true, stage = r.To, stageText = Ui.Stage(to).text });
     }
@@ -343,7 +344,8 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     [HttpPost("testdrives/{id:int}/status")]
     public async Task<IActionResult> SetTdStatus(int id, [FromBody] TdStatusReq r)
     {
-        await svc.SetTestDriveStatusAsync(id, (TestDriveStatus)r.Status);
+        try { await svc.SetTestDriveStatusAsync(id, (TestDriveStatus)r.Status); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
         await InvalidateDashCacheAsync();
         return Ok(new { ok = true });
     }
@@ -471,7 +473,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     [HttpPost("deals/{id:int}/action")]
     public async Task<IActionResult> DealAction(int id, [FromBody] DealActionReq r)
     {
-        var (ok, msg) = await svc.DealActionAsync(id, (DealStatus)r.To, r.CancelReason, r.EnforceChecklistGuard);
+        var (ok, msg) = await svc.DealActionAsync(id, (DealStatus)r.To, r.CancelReason, enforceChecklistGuard: true);
         if (ok) await InvalidateDashCacheAsync();
         return ok ? Ok(new { ok, msg }) : BadRequest(new { ok, error = msg });
     }

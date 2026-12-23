@@ -1,25 +1,49 @@
-import React, { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { api, fmtMoney } from '../api'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api, fmtDateTime, fmtMoney } from '../api'
+import { VinaScene } from '../scene/VinaScene.jsx'
 import { VinaWorkflowMap } from '../vinacore-ui/index.js'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
-export default function DashboardPage({ orgVersion, notify }) {
-  const navigate = useNavigate()
-  const [d, setD] = useState(null)
-  const [wf, setWf] = useState(null)
-  const [cache, setCache] = useState('')
+const loadScene = () => import('../scene/turntable.js')
+const PAINTS = [['trắng', '#eceae4'], ['đen', '#17181c'], ['bạc', '#c3c8cd'], ['xám', '#747b84'], ['đỏ', '#a3182c'], ['xanh rừng', '#1f4a3c'], ['xanh', '#1d4c96'], ['vàng', '#c9a257'], ['nâu', '#5b3a29'], ['cam', '#c8571f']]
+const paintOf = (name) => PAINTS.find(([k]) => (name || '').toLowerCase().includes(k))?.[1] || '#8d2438'
+const bodyOf = (m) => { const s = `${m.segment || ''} ${m.name} ${m.variant || ''}`.toLowerCase(); return /bán tải|pickup|ranger|hilux/.test(s) ? 'pickup' : /sedan|accent|elantra|vios|city/.test(s) ? 'sedan' : /hatch|i10|morning/.test(s) ? 'hatch' : 'suv' }
+const isToday = (v) => new Date(v).toDateString() === new Date().toDateString()
+const daysIn = (v) => Math.max(0, Math.floor((Date.now() - new Date(v)) / 864e5))
 
-  useEffect(() => {
-    Promise.all([
-      api.dashboard(),
-      api.workflowCounts().catch(() => ({ data: null }))
-    ]).then(([dashRes, wfRes]) => {
-      setD(dashRes.data)
-      setCache(dashRes.cache || '')
-      setWf(wfRes?.data || null)
-    })
-  }, [orgVersion])
+/** Một mảng số liệu tự tải: hỏng mảng nào báo ở mảng đó. */
+function useFeed(call) {
+  const [feed, setFeed] = useState({ data: null, error: '' })
+  const reload = useCallback(() => {
+    setFeed(f => ({ ...f, error: '' }))
+    call().then(r => setFeed({ data: r.data?.items || r.data, error: '' })).catch(e => setFeed(f => ({ ...f, error: e.message })))
+  }, [call])
+  useEffect(() => { reload() }, [reload])
+  return { ...feed, reload }
+}
+const getLeads = () => api.leads('', '', 1, 100)
+const getModels = () => api.models(true)
+const getUnits = () => api.mastersList('vehicles', { page: 1, pageSize: 100 })
+const getDrives = () => api.testDrives({ status: 0 })
+
+const Retry = ({ feed }) => feed.error ? <p className="nt-err" role="alert">Chưa tải được: {feed.error} <button type="button" onClick={feed.reload}>Thử lại</button></p> : null
+const Num = ({ v }) => v == null ? <i className="nt-wait" aria-label="Đang tải" /> : v
+
+export default function DashboardPage({ orgVersion }) {
+  return <Floor key={orgVersion} />
+}
+
+function Floor() {
+  const navigate = useNavigate()
+  const stats = useFeed(api.dashboard)
+  const counts = useFeed(api.workflowCounts)
+  const leads = useFeed(getLeads)
+  const models = useFeed(getModels)
+  const units = useFeed(getUnits)
+  const drives = useFeed(getDrives)
+  const d = stats.data
+  const wf = counts.data
 
   useVinaPageExport(() => {
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
@@ -42,9 +66,21 @@ export default function DashboardPage({ orgVersion, notify }) {
     }
   }, [d])
 
-  if (!d) return <p className="muted">Đang tải tổng quan showroom…</p>
-  const funnelList = d.enterpriseFunnel?.length ? d.enterpriseFunnel : d.funnel
-  const maxF = Math.max(1, ...funnelList.map(f => f.count))
+  const stock = useMemo(() => (units.data || []).filter(u => u.status !== 'Delivered'), [units.data])
+  const shown = useMemo(() => (models.data || []).map(m => ({ ...m, stock: stock.filter(u => u.modelId === m.id).length })).sort((a, b) => b.stock - a.stock).slice(0, 6), [models.data, stock])
+  const scene = useMemo(() => ({ cars: shown.map(m => ({ type: bodyOf(m), color: paintOf(m.color), stock: m.stock })) }), [shown])
+  const items = shown.map(m => ({ label: m.name, note: units.data ? `${m.stock} xe trong kho, giá ${fmtMoney(m.listPrice)}` : fmtMoney(m.listPrice) }))
+  const today = leads.data?.filter(l => isToday(l.createdAt))
+  const next = (drives.data || []).filter(t => new Date(t.scheduledAt) >= new Date()).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)).slice(0, 6)
+  const old = stock.filter(u => u.arrivalDate && u.status !== 'InTransit').sort((a, b) => new Date(a.arrivalDate) - new Date(b.arrivalDate)).slice(0, 6)
+  const funnel = (d?.enterpriseFunnel?.length ? d.enterpriseFunnel : d?.funnel) || []
+  const maxF = Math.max(1, ...funnel.map(f => f.count))
+  const todo = wf ? [
+    [wf.b3Pending, 'báo giá chờ duyệt giảm giá', '/vin-hold-approvals'],
+    [wf.b4PaymentsPending, 'phiếu thu chờ đối soát', '/payments'],
+    [wf.b5PendingPdi, 'xe chưa kiểm tra xong trước khi giao', '/handover'],
+    [wf.b6PendingPlate, 'thương vụ chờ biển số hoặc còn thiếu tiền', '/plate-registration'],
+  ].filter(([n]) => n > 0) : []
 
   const b3Total = (wf?.b3Pending || 0) + (wf?.b3Reserved || 0)
   const workflowSteps = [
@@ -55,7 +91,7 @@ export default function DashboardPage({ orgVersion, notify }) {
       title: 'Tiếp khách Showroom & Lái thử',
       subtitle: 'Ghi nhận Walk-in/Hotline, điều xe Demo & lưu GPLX/CSAT lái thử',
       role: 'TVBH',
-      count: wf?.b1Count ?? (d.active + d.testDrivesWeek),
+      count: wf?.b1Count ?? (d ? d.active + d.testDrivesWeek : 0),
       countLabel: 'khách/lịch',
       status: 'ok',
       route: '/leads'
@@ -67,7 +103,7 @@ export default function DashboardPage({ orgVersion, notify }) {
       title: 'Báo giá & So sánh Trả góp',
       subtitle: 'Tính giá lăn bánh LPTB VN 2026 & mô phỏng lịch trả góp ngân hàng',
       role: 'TVBH',
-      count: wf?.b2Count ?? d.leads,
+      count: wf?.b2Count ?? d?.leads ?? 0,
       countLabel: 'báo giá',
       status: 'ok',
       route: '/quotations',
@@ -99,7 +135,7 @@ export default function DashboardPage({ orgVersion, notify }) {
       title: 'Hợp đồng & Thu cọc VietQR',
       subtitle: 'Chốt HĐMB, sinh mã VietQR thu cọc & đối soát tiền về thực tế',
       role: 'Thu ngân',
-      count: wf?.b4Count ?? d.dealsOpen,
+      count: wf?.b4Count ?? d?.dealsOpen ?? 0,
       pendingCount: wf?.b4PaymentsPending || 0,
       countLabel: 'hồ sơ',
       status: (wf?.b4PaymentsPending || 0) > 0 ? 'warn' : 'ok',
@@ -116,7 +152,7 @@ export default function DashboardPage({ orgVersion, notify }) {
       title: 'Đổi VIN / Lắp Phụ kiện & PDI',
       subtitle: 'Đổi VIN linh hoạt, kiểm đếm gói phụ kiện 3S & 12 hạng mục PDI',
       role: 'Kỹ thuật',
-      pendingCount: wf?.b5PendingPdi ?? d.dealsOpen,
+      pendingCount: wf?.b5PendingPdi ?? d?.dealsOpen ?? 0,
       countLabel: 'chờ PDI',
       status: (wf?.b5PendingPdi || 0) > 0 ? 'warn' : 'ok',
       route: '/handover',
@@ -156,82 +192,69 @@ export default function DashboardPage({ orgVersion, notify }) {
   ]
 
   return (
-    <>
-      <VinaWorkflowMap
-        title="Luồng Deal Desk Showroom 3S (7 Bước Đầu – Cuối)"
-        subtitle="Theo dõi số liệu sống từ lúc tiếp khách đến lễ giao xe & tuổi kho VIN · Bấm từng bước để xử lý trực tiếp."
-        steps={workflowSteps}
-        activeStepId="B1"
-        onSelectStep={(step) => step?.route && navigate(step.route)}
-      />
-
-      <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Tổng quan bán hàng Showroom {cache && <span className="pill">cache: {cache}</span>}</h1>
-        <div className="sp" />
-        <Link className="btn ghost sm" to="/calculator">Tính lăn bánh &amp; Trả góp</Link>
-        <Link className="btn ghost sm" to="/handover">Checklist Giao xe &amp; PDI</Link>
-        <Link className="btn sm" to="/reports">Báo cáo BI (10 góc nhìn)</Link>
-      </div>
-
-      <div className="grid kpis" style={{ marginBottom: 16 }}>
-        <div className="kpi"><div className="v">{d.leads}</div><div className="l">Tổng khách hàng (Lead)</div></div>
-        <div className="kpi"><div className="v">{d.active}</div><div className="l">Khách đang theo đuổi</div></div>
-        <div className="kpi"><div className="v">{d.testDrivesWeek}</div><div className="l">Lịch lái thử (7 ngày)</div></div>
-        <div className="kpi"><div className="v">{d.dealsOpen}</div><div className="l">Thương vụ đang mở</div></div>
-        <div className="kpi">
-          <div className="v" style={{ color: 'var(--success)', fontSize: 20 }}>{fmtMoney(d.revenueMonth)}</div>
-          <div className="l">Doanh thu giao xe tháng</div>
-        </div>
-      </div>
-
-      <div className="grid-2">
-        <div className="card funnel">
-          <h2>Phễu chuyển đổi 7 giai đoạn Enterprise</h2>
-          {funnelList.map(f => (
-            <div className="bar" key={f.stage}>
-              <div className="lbl">{f.stageText}</div>
-              <div className="track">
-                <div className="fill" style={{ width: `${(f.count / maxF) * 100}%` }} />
-              </div>
-              <div className="n">{f.count} KH</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="card">
-          <h2>Truy cập nhanh quy trình Deal Desk</h2>
-          <div className="grid" style={{ gap: 10 }}>
-            <Link to="/vin-hold-approvals" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div style={{ flex: 1 }}>
-                <strong>B3 · Giữ chỗ VIN 48h &amp; Duyệt Giảm giá</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Giữ số VIN 48h cho khách &amp; duyệt báo giá vượt ngưỡng TVBH.</div>
-              </div>
-              <span className="pill">Mở →</span>
-            </Link>
-            <Link to="/payments" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div style={{ flex: 1 }}>
-                <strong>B4 · Thu cọc VietQR &amp; Đối soát Ngân hàng</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Sinh mã VietQR thu cọc &amp; mở khóa DepositCleared trên PDI.</div>
-              </div>
-              <span className="pill">Mở →</span>
-            </Link>
-            <Link to="/handover" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div style={{ flex: 1 }}>
-                <strong>B5 · Đổi VIN, Lắp Phụ kiện &amp; PDI 12 hạng mục</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Đổi VIN nhanh, chọn gói phụ kiện 3S &amp; kiểm tra PDI trước giao.</div>
-              </div>
-              <span className="pill">Mở →</span>
-            </Link>
-            <Link to="/plate-registration" className="check-item" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div style={{ flex: 1 }}>
-                <strong>B6 · Thanh toán Đủ &amp; Đăng ký Biển số TT79</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>Tất toán công nợ, kiểm tra LPTB, HĐĐT TT78 &amp; cập nhật biển số.</div>
-              </div>
-              <span className="pill">Mở →</span>
-            </Link>
+    <div className="nt" data-dash="tran-man">
+      <section className="nt-top" aria-label="Sàn trưng bày">
+        <VinaScene load={loadScene} data={scene} items={items} onPick={() => navigate('/models')} label="Xe trong kho theo mẫu" />
+        <div className="nt-hero">
+          <h1>Khách ghé hôm nay</h1>
+          <strong className="nt-big"><Num v={today?.length} /></strong>
+          <Retry feed={leads} />
+          <div className="nt-act">
+            <button type="button" className="nt-cta" onClick={() => navigate('/leads')}>Tiếp khách mới</button>
+            <button type="button" className="nt-link" onClick={() => navigate('/calculator')}>Tính giá lăn bánh</button>
           </div>
         </div>
+        <dl className="nt-strip">
+          <div><dt>Đang theo đuổi</dt><dd><Num v={d?.active} /></dd></div>
+          <div><dt>Lái thử 7 ngày</dt><dd><Num v={d?.testDrivesWeek} /></dd></div>
+          <div><dt>Thương vụ đang mở</dt><dd><Num v={d?.dealsOpen} /></dd></div>
+          <div><dt>Giao xe tháng này</dt><dd><Num v={d && fmtMoney(d.revenueMonth)} /></dd></div>
+        </dl>
+      </section>
+      <Retry feed={stats} />
+
+      <div className="nt-two">
+        <section aria-label="Lịch lái thử">
+          <h2>Lái thử sắp tới</h2>
+          <Retry feed={drives} />
+          {drives.data && !next.length && <p className="nt-none">Chưa có lịch nào. <button type="button" className="nt-link" onClick={() => navigate('/test-drives')}>Đặt lịch lái thử</button></p>}
+          <ol className="nt-drive">
+            {next.map(t => <li key={t.id}><button type="button" onClick={() => navigate(`/leads/${t.leadId}`)}><time dateTime={t.scheduledAt}>{fmtDateTime(t.scheduledAt)}</time><strong>{t.leadName}</strong><span>{t.modelName}</span></button></li>)}
+          </ol>
+        </section>
+        <section aria-label="Việc cần xử lý">
+          <h2>Cần xử lý</h2>
+          <Retry feed={counts} />
+          {wf && !todo.length && <p className="nt-none">Không còn việc tồn.</p>}
+          <ul className="nt-todo">{todo.map(([n, text, to]) => <li key={to}><button type="button" onClick={() => navigate(to)}><b>{n}</b><span>{text}</span></button></li>)}</ul>
+        </section>
       </div>
-    </>
+
+      <section aria-label="Phễu khách hàng">
+        <h2>Từ ghé xem đến nhận xe</h2>
+        <ol className="nt-funnel">
+          {funnel.map(f => <li key={f.stage} className={f.count ? '' : 'is-none'} style={{ '--w': `${Math.max(6, (f.count / maxF) * 100)}%` }}><b>{f.count}</b><i /><span>{f.stageText}</span></li>)}
+        </ol>
+      </section>
+
+      <section aria-label="Xe nằm kho lâu nhất">
+        <header><h2>Xe nằm kho lâu nhất</h2><button type="button" className="nt-link" onClick={() => navigate('/masters/vehicles')}>Mở kho xe</button></header>
+        <Retry feed={units} />
+        {units.data && !old.length && <p className="nt-none">Kho đang trống.</p>}
+        <ul className="nt-old">
+          {old.map(u => { const n = daysIn(u.arrivalDate); return <li key={u.id} className={n > 60 ? 'is-late' : ''}><b>{n}<small> ngày</small></b><strong>{u.modelName}</strong><span>{u.exteriorColor}</span><code>{u.vin}</code></li> })}
+        </ul>
+      </section>
+
+      <div className="nt-flow">
+        <VinaWorkflowMap
+          title="Quy trình bán xe, 7 bước"
+          subtitle="Từ tiếp khách đến giao xe."
+          steps={workflowSteps}
+          activeStepId="B1"
+          onSelectStep={(step) => step?.route && navigate(step.route)}
+        />
+      </div>
+    </div>
   )
 }

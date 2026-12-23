@@ -44,6 +44,30 @@ public class MediaController(AppDbContext db) : ControllerBase
         return Ok(new { id, url = "/api/v1/media/" + id });
     }
 
+    [Authorize]
+    [HttpGet("/api/v1/media-bundles")]
+    public async Task<IActionResult> Bundles(CancellationToken ct) =>
+        Ok((await db.MediaBundles.AsNoTracking().ToListAsync(ct))
+            .ToDictionary(x => x.ScopeKey, x => System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(x.Json)));
+
+    [Authorize]
+    [HttpPut("/api/v1/media-bundles")]
+    [RequestSizeLimit(256_000)]
+    public async Task<IActionResult> SaveBundle([FromBody] BundleReq r, CancellationToken ct)
+    {
+        var key = r.ScopeKey?.Trim() ?? "";
+        if (key.Length is 0 or > 120) return BadRequest(new { error = "Thiếu hồ sơ gắn ảnh." });
+        if (r.Bundle.ValueKind != System.Text.Json.JsonValueKind.Object) return BadRequest(new { error = "Danh sách ảnh không hợp lệ." });
+        var row = await db.MediaBundles.FirstOrDefaultAsync(x => x.ScopeKey == key, ct);
+        if (row is null) db.MediaBundles.Add(row = new MediaBundle { ScopeKey = key });
+        row.Json = r.Bundle.GetRawText();
+        row.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Ok(new { ok = true });
+    }
+
+    public record BundleReq(string? ScopeKey, System.Text.Json.JsonElement Bundle);
+
     [AllowAnonymous]
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id, CancellationToken ct)

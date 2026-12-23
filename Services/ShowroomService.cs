@@ -365,7 +365,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task<int> CreateModelAsync(VehicleModel m)
     {
-        if (string.IsNullOrWhiteSpace(m.Code)) m.Code = $"MD{await db.Models.CountAsync() + 1:D3}";
+        if (string.IsNullOrWhiteSpace(m.Code)) m.Code = DocNo.Next(await db.Models.Where(x => x.Code.StartsWith("MD")).Select(x => x.Code).ToListAsync(), "MD", 3);
         m.Code = m.Code.Trim().ToUpperInvariant();
         if (m.TaxBasePrice <= 0) m.TaxBasePrice = m.ListPrice;
         db.Models.Add(m);
@@ -451,7 +451,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task<int> CreateLeadAsync(Lead l)
     {
-        l.Code = $"LD{DateTime.Now:yyMM}{await db.Leads.CountAsync() + 1:D4}";
+        var prefix = $"LD{DateTime.Now:yyMM}";
+        l.Code = DocNo.Next(await db.Leads.Where(x => x.Code.StartsWith(prefix)).Select(x => x.Code).ToListAsync(), prefix, 4);
         l.Stage = LeadStage.New;
         l.FunnelStage = ShowroomFunnelStage.WalkIn;
         if (string.IsNullOrWhiteSpace(l.ProvinceCode) && !string.IsNullOrWhiteSpace(l.Address))
@@ -498,7 +499,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task AdvanceAsync(int leadId, LeadStage to)
     {
-        var l = await db.Leads.FirstOrDefaultAsync(x => x.Id == leadId) ?? throw new KeyNotFoundException();
+        if (!Enum.IsDefined(to)) throw new InvalidOperationException("Giai đoạn khách hàng không hợp lệ.");
+        var l = await db.Leads.FirstOrDefaultAsync(x => x.Id == leadId) ?? throw new InvalidOperationException("Không tìm thấy khách hàng.");
         l.Stage = to;
         l.FunnelStage = Ui.MapLeadStageToFunnel(to);
         if (to == LeadStage.Lost) l.LostAt = DateTime.Now;
@@ -544,6 +546,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
                     targetDeal.Status = DealStatus.Cancelled;
                     targetDeal.FunnelStage = ShowroomFunnelStage.Cancelled;
                     targetDeal.CancelReason = reason.Trim();
+                    await ReleaseUnitAsync(targetDeal);
                 }
             }
 
@@ -727,7 +730,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
     public async Task SetTestDriveStatusAsync(int id, TestDriveStatus st)
     {
-        var td = await db.TestDrives.Include(x => x.Lead).FirstOrDefaultAsync(x => x.Id == id) ?? throw new KeyNotFoundException();
+        var td = await db.TestDrives.Include(x => x.Lead).FirstOrDefaultAsync(x => x.Id == id) ?? throw new InvalidOperationException("Không tìm thấy lịch lái thử.");
+        if (!Enum.IsDefined(st)) throw new InvalidOperationException("Trạng thái lái thử không hợp lệ.");
         td.Status = st;
         if (st == TestDriveStatus.Done && td.Lead != null)
             Bump(td.Lead, LeadStage.TestDriven);
@@ -739,7 +743,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
     {
         var l = await db.Leads.FirstOrDefaultAsync(x => x.Id == d.LeadId)
             ?? throw new KeyNotFoundException("Không tìm thấy lead.");
-        d.Code = $"DL{DateTime.Now:yyMM}-{await db.Deals.CountAsync() + 1:D3}";
+        var prefix = $"DL{DateTime.Now:yyMM}-";
+        d.Code = DocNo.Next(await db.Deals.Where(x => x.Code.StartsWith(prefix)).Select(x => x.Code).ToListAsync(), prefix, 3);
         d.Status = DealStatus.Quoted;
         d.FunnelStage = ShowroomFunnelStage.Quoted;
         if (d.VatAmount <= 0 && d.IsPriceVatInclusive)
@@ -756,6 +761,8 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         if (d == null) return (false, "Không tìm thấy thương vụ.");
         if (d.Status == DealStatus.Delivered)
             return (false, "Thương vụ đã giao xe — không thể sửa giá trị hợp đồng.");
+        if (d.Status == DealStatus.Cancelled)
+            return (false, "Thương vụ đã hủy — không thể sửa giá trị hợp đồng.");
 
         d.Price = input.Price > 0 ? input.Price : d.Price;
         d.Discount = Math.Clamp(input.Discount, 0m, d.Price);
@@ -791,10 +798,26 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         if (d == null) return (false, "Không tìm thấy thương vụ.");
         if (d.Status == DealStatus.Delivered)
             return (false, "Không thể xóa thương vụ đã giao xe.");
+        if (d.Status == DealStatus.Deposited)
+            return (false, "Thương vụ đã nhận cọc — hãy hủy thay vì xóa.");
+        if (await db.PaymentReceipts.AnyAsync(p => p.DealId == id) || await db.LoanApplications.AnyAsync(l => l.DealId == id))
+            return (false, "Thương vụ đã có phiếu thu hoặc hồ sơ vay — hãy hủy thay vì xóa.");
+
+        await ReleaseUnitAsync(d);
 
         db.Deals.Remove(d);
         await db.SaveChangesAsync();
         return (true, "Đã xóa thương vụ.");
+    }
+
+    /// <summary>Trả xe đang giữ cho thương vụ về kho. Không đụng xe đã giao, xe hỏng hoặc xe của thương vụ khác.</summary>
+    private async Task ReleaseUnitAsync(Deal d)
+    {
+        if (string.IsNullOrWhiteSpace(d.Vin)) return;
+        var unit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == d.Vin);
+        if (unit is null || unit.Status is "Delivered" or "Damaged") return;
+        if (unit.ReservedDealId.HasValue && unit.ReservedDealId != d.Id) return;
+        unit.Status = "InStock"; unit.ReservedDealId = null; unit.ReservedDealCode = null;
     }
 
     public Task<(bool ok, string msg)> DealActionAsync(int dealId, DealStatus to)
@@ -817,6 +840,9 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             _ => false
         };
         if (!ok) return (false, "Chuyển trạng thái không hợp lệ.");
+
+        if (to == DealStatus.Deposited && enforceChecklistGuard && d.DepositAmount <= 0)
+            return (false, "Cần nhập số tiền cọc lớn hơn 0 trước khi ghi nhận đặt cọc.");
 
         if (to == DealStatus.Delivered && string.IsNullOrWhiteSpace(d.Vin))
             return (false, "Chưa gán xe (VIN) cho thương vụ — không thể giao.");
@@ -858,11 +884,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             {
                 d.Lead.LostReason = d.CancelReason;
             }
-            if (!string.IsNullOrWhiteSpace(d.Vin))
-            {
-                var unit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == d.Vin);
-                if (unit != null) { unit.Status = "InStock"; unit.ReservedDealId = null; unit.ReservedDealCode = null; }
-            }
+            await ReleaseUnitAsync(d);
         }
         db.AuditLogs.Add(new AuditLog
         {
@@ -891,6 +913,16 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         var normalizedVin = vin.Trim().ToUpperInvariant();
         if (await db.Deals.AnyAsync(x => x.Id != dealId && x.Status != DealStatus.Cancelled && x.Vin == normalizedVin))
             return (false, $"Số VIN {normalizedVin} đã được gán cho thương vụ khác.");
+        if (d.Status == DealStatus.Delivered && !string.Equals(d.Vin, normalizedVin, StringComparison.OrdinalIgnoreCase))
+            return (false, "Thương vụ đã giao xe — không thể đổi sang xe khác.");
+        var newUnit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == normalizedVin);
+        if (newUnit != null && d.Status != DealStatus.Delivered)
+        {
+            if (newUnit.Status is "Delivered" or "Damaged")
+                return (false, $"Xe {normalizedVin} {(newUnit.Status == "Damaged" ? "đang hỏng" : "đã giao cho khách")} — không thể gán.");
+            if (newUnit.ReservedDealId.HasValue && newUnit.ReservedDealId != dealId)
+                return (false, $"Xe {normalizedVin} đang giữ chỗ cho thương vụ {newUnit.ReservedDealCode}.");
+        }
 
         var prevVin = d.Vin;
         d.Vin = normalizedVin;
@@ -902,10 +934,9 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
         if (!string.IsNullOrWhiteSpace(prevVin) && !string.Equals(prevVin, normalizedVin, StringComparison.OrdinalIgnoreCase))
         {
             var oldUnit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == prevVin);
-            if (oldUnit != null) { oldUnit.Status = "InStock"; oldUnit.ReservedDealId = null; oldUnit.ReservedDealCode = null; }
+            if (oldUnit != null && oldUnit.Status is not ("Delivered" or "Damaged")) { oldUnit.Status = "InStock"; oldUnit.ReservedDealId = null; oldUnit.ReservedDealCode = null; }
         }
-        var newUnit = await db.VehicleUnits.FirstOrDefaultAsync(u => u.Vin == normalizedVin);
-        if (newUnit != null) { newUnit.Status = "Allocated"; newUnit.ReservedDealId = d.Id; newUnit.ReservedDealCode = d.Code; }
+        if (newUnit != null && d.Status != DealStatus.Delivered) { newUnit.Status = "Allocated"; newUnit.ReservedDealId = d.Id; newUnit.ReservedDealCode = d.Code; }
 
         await db.SaveChangesAsync();
         return (true, "Đã gán xe cho thương vụ.");

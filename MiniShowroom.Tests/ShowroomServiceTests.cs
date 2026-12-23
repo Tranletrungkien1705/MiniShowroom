@@ -44,6 +44,26 @@ public class ShowroomServiceTests
     }
 
     [Fact]
+    public async Task OrgId_FromClient_IsIgnoredOnCreateAndUpdate()
+    {
+        var (db, _, conn) = NewSvc();
+        using (conn)
+        {
+            var foreign = Guid.Parse("11111111-2222-3333-4444-555555555555");
+            var row = new CustomerMaster { OrgId = foreign, CustomerCode = "ORG-TEST", FullName = "Khách thử" };
+            db.Add(row);
+            await db.SaveChangesAsync();
+            Assert.Equal(TenantContext.DefaultOrgId, row.OrgId);
+            row.OrgId = foreign;
+            row.FullName = "Khách sửa";
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var saved = await db.Set<CustomerMaster>().SingleAsync(x => x.CustomerCode == "ORG-TEST");
+            Assert.Equal((TenantContext.DefaultOrgId, "Khách sửa"), (saved.OrgId, saved.FullName));
+        }
+    }
+
+    [Fact]
     public async Task CreateLead_StartsAtNew_WithGeneratedCode()
     {
         var (db, svc, conn) = NewSvc(); using (conn)

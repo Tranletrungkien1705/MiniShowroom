@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
-import { Flash, Modal, Toast } from './components/Common'
+import { Flash, Modal, Toast, hydrateShowroomMedia } from './components/Common'
 import {
   VinaNotifBell,
   VinaRowDetailHost,
@@ -314,7 +314,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
               disabled={cBusy}
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
+              <a className="vc-btn" href="/api/v1/consent/export?download=1" target="_blank" rel="noreferrer">
                 Tải bản sao JSON
               </a>
               <button
@@ -408,6 +408,10 @@ export default function App() {
   }, [])
 
   useEffect(() => { if (session.authenticated) refreshOrgs() }, [session.authenticated, orgVersion])
+  const [mediaReady, setMediaReady] = useState(false)
+  useEffect(() => {
+    if (session.authenticated) hydrateShowroomMedia().catch(e => console.warn(e.message)).finally(() => setMediaReady(true))
+  }, [session.authenticated, orgVersion])
   const onOrgChanged = () => setOrgVersion(v => v + 1)
 
   const handleStartSsoLogin = (url) => {
@@ -485,6 +489,8 @@ export default function App() {
       </div>
     )
   }
+
+  if (!mediaReady) return <p className="muted" style={{ padding: 24 }}>Đang mở showroom...</p>
 
   return (
     <VinaPageExportProvider>

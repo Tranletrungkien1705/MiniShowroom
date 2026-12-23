@@ -313,7 +313,7 @@ export default function DealDetailPage({ orgVersion, notify }) {
         bankCode: loanForm.bankCode,
         loanAmount: Number(loanForm.loanAmount) || 0,
         termMonths: Number(loanForm.termMonths) || 60,
-        interestRatePct: Number(loanForm.interestRatePct) || 7.9,
+        interestRatePct: loanForm.interestRatePct === '' ? null : Number(loanForm.interestRatePct),
         note: loanForm.note
       })
       flash(true, `Đã nộp hồ sơ vay ${res.data.loanNo}`)
@@ -730,17 +730,8 @@ export default function DealDetailPage({ orgVersion, notify }) {
                   </div>
                   {(payForm.paymentMethod === 'VietQR' || payForm.paymentMethod === 'Chuyển khoản NH') && (
                     <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 10, display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}>
-                      <svg width="56" height="56" viewBox="0 0 64 64" aria-label="VietQR Showroom">
-                        <rect width="64" height="64" rx="6" fill="#fff" stroke="#0284c7" strokeWidth="2" />
-                        <rect x="8" y="8" width="16" height="16" fill="#0f172a" />
-                        <rect x="40" y="8" width="16" height="16" fill="#0f172a" />
-                        <rect x="8" y="40" width="16" height="16" fill="#0f172a" />
-                        <rect x="28" y="28" width="8" height="8" fill="#0284c7" />
-                        <rect x="40" y="34" width="14" height="6" fill="#0f172a" />
-                        <rect x="30" y="42" width="18" height="14" fill="#0f172a" />
-                      </svg>
                       <div style={{ fontSize: 12 }}>
-                        <div style={{ fontWeight: 700, color: '#0369a1' }}>VietQR Thu cọc Showroom 3S · Techcombank 1903888999002</div>
+                        <div style={{ fontWeight: 700, color: '#0369a1' }}>Khách chuyển khoản theo nội dung này để kế toán đối soát</div>
                         <div>Số tiền: <strong>{fmtMoney(Number(payForm.amount) || 0)}</strong> · ND: <strong>COC {d.code}</strong></div>
                       </div>
                     </div>

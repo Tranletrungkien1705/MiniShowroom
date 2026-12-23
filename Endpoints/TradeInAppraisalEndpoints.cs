@@ -30,7 +30,8 @@ public static class TradeInAppraisalEndpoints
     {
         var group = app.MapGroup("/api/v1/trade-in")
             .WithTags("160-Point Used-Car Trade-In Appraisal & Contract Offset")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithShowroomOrg();
 
         group.MapGet("/summary", async (CancellationToken ct) =>
         {
@@ -292,6 +293,11 @@ public static class TradeInAppraisalEndpoints
                     code = "ALREADY_OFFSET_APPLIED",
                     error = $"Hồ sơ {row.AppraisalCode} đã cấn trừ vào hợp đồng {row.LinkedContractCode}, không thể duyệt lại giá thu mua."
                 });
+            }
+
+            if (row.Status == "Approved" && req?.ExecutiveOverride != true)
+            {
+                return Results.BadRequest(new { code = "ALREADY_APPROVED", error = $"Hồ sơ {row.AppraisalCode} đã duyệt giá {row.ApprovedOfferVnd:N0} ₫." });
             }
 
             var offerVnd = req?.ApprovedOfferVnd > 0 ? req.ApprovedOfferVnd : row.RecommendedOfferVnd;
@@ -657,6 +663,9 @@ public static class TradeInAppraisalEndpoints
                 await cmd.ExecuteNonQueryAsync(ct);
             }
 
+            await ShowroomOrgScope.EnsureColumnAsync(conn, isPg, "SrTradeInAppraisals", ct);
+            ShowroomOrgScope.UseDefault();
+
             var count = await ExecuteScalarLongAsync(conn, "SELECT COUNT(*) FROM SrTradeInAppraisals", ct);
             if (count == 0)
             {
@@ -917,8 +926,10 @@ public static class TradeInAppraisalEndpoints
                    Status, LinkedContractCode, NewCarModelName, NewCarPriceVnd, ContractOffsetVnd, RemainingCashDueVnd, OffsetAppliedAtUtc,
                    UpdatedBy, UpdatedAtUtc, Note
             FROM SrTradeInAppraisals
+            WHERE OrgId = @OrgId
             ORDER BY Id DESC
             """;
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
@@ -980,8 +991,9 @@ public static class TradeInAppraisalEndpoints
                    Status, LinkedContractCode, NewCarModelName, NewCarPriceVnd, ContractOffsetVnd, RemainingCashDueVnd, OffsetAppliedAtUtc,
                    UpdatedBy, UpdatedAtUtc, Note
             FROM SrTradeInAppraisals
-            WHERE Id = @Id
+            WHERE Id = @Id AND OrgId = @OrgId
             """;
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
         AddParam(cmd, "@Id", id);
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -1070,14 +1082,14 @@ public static class TradeInAppraisalEndpoints
                   TotalScore, Grade, FloodDamage, StructuralFrameDamage, RedFlagWarning,
                   MarketPriceVnd, RefurbCostVnd, TargetMarginVnd, RecommendedOfferVnd, ApprovedOfferVnd, ExecutiveOverride,
                   Status, LinkedContractCode, NewCarModelName, NewCarPriceVnd, ContractOffsetVnd, RemainingCashDueVnd, OffsetAppliedAtUtc,
-                  UpdatedBy, UpdatedAtUtc, Note
+                  UpdatedBy, UpdatedAtUtc, Note, OrgId
               ) VALUES (
                   @AppraisalCode, @PlateNumber, @Vin, @Brand, @ModelName, @ModelYear, @MileageKm, @ExteriorColor,
                   @CustomerName, @CustomerPhone, @AppraiserName, @BranchName,
                   @TotalScore, @Grade, @FloodDamage, @StructuralFrameDamage, @RedFlagWarning,
                   @MarketPriceVnd, @RefurbCostVnd, @TargetMarginVnd, @RecommendedOfferVnd, @ApprovedOfferVnd, @ExecutiveOverride,
                   @Status, @LinkedContractCode, @NewCarModelName, @NewCarPriceVnd, @ContractOffsetVnd, @RemainingCashDueVnd, @OffsetAppliedAtUtc,
-                  @UpdatedBy, @UpdatedAtUtc, @Note
+                  @UpdatedBy, @UpdatedAtUtc, @Note, @OrgId
               ) RETURNING Id;
               """
             : """
@@ -1087,18 +1099,19 @@ public static class TradeInAppraisalEndpoints
                   TotalScore, Grade, FloodDamage, StructuralFrameDamage, RedFlagWarning,
                   MarketPriceVnd, RefurbCostVnd, TargetMarginVnd, RecommendedOfferVnd, ApprovedOfferVnd, ExecutiveOverride,
                   Status, LinkedContractCode, NewCarModelName, NewCarPriceVnd, ContractOffsetVnd, RemainingCashDueVnd, OffsetAppliedAtUtc,
-                  UpdatedBy, UpdatedAtUtc, Note
+                  UpdatedBy, UpdatedAtUtc, Note, OrgId
               ) VALUES (
                   @AppraisalCode, @PlateNumber, @Vin, @Brand, @ModelName, @ModelYear, @MileageKm, @ExteriorColor,
                   @CustomerName, @CustomerPhone, @AppraiserName, @BranchName,
                   @TotalScore, @Grade, @FloodDamage, @StructuralFrameDamage, @RedFlagWarning,
                   @MarketPriceVnd, @RefurbCostVnd, @TargetMarginVnd, @RecommendedOfferVnd, @ApprovedOfferVnd, @ExecutiveOverride,
                   @Status, @LinkedContractCode, @NewCarModelName, @NewCarPriceVnd, @ContractOffsetVnd, @RemainingCashDueVnd, @OffsetAppliedAtUtc,
-                  @UpdatedBy, @UpdatedAtUtc, @Note
+                  @UpdatedBy, @UpdatedAtUtc, @Note, @OrgId
               );
               SELECT last_insert_rowid();
               """;
 
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
         AddParam(cmd, "@AppraisalCode", row.AppraisalCode);
         AddParam(cmd, "@PlateNumber", row.PlateNumber);
         AddParam(cmd, "@Vin", row.Vin);

@@ -44,6 +44,8 @@ builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = conn;
     opts.SystemCode = "MiniShowroom";
+    // Các POST này chỉ tính và xuất tệp, không ghi dữ liệu.
+    opts.ReadOnlyPostPaths = ["/api/v1/calculator/simulate", "/api/v1/vin-pnl/simulate-margin", "/api/v1/export/table.xlsx", "/api/v1/export/table.pdf"];
     opts.Persona = new VinaCopilotPersona(
         BotName: "ShowroomCopilot",
         SystemCode: "MiniShowroom",
@@ -63,11 +65,12 @@ builder.Services.AddVinaCorePlatform(opts =>
         {
             return VinaCopilotEndpoints.DefaultResolveActor(http, null);
         }
+        // Đường copilot mở cho khách, nên chưa đăng nhập thì không được nhận vai nghiệp vụ nào.
         return new CopilotActorContext(
-            UserId: "showroom-tvbh",
+            UserId: "guest",
             Email: null,
-            FullName: "TVBH Showroom",
-            Roles: ["TVBH"],
+            FullName: "Khách truy cập",
+            Roles: ["Guest"],
             IpAddress: http.Connection.RemoteIpAddress?.ToString());
     };
 });
@@ -172,6 +175,7 @@ if (isPostgres)
             {
                 try
                 {
+                    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "minishowroom");
                     using var scope = app.Services.CreateScope();
                     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
                     seedState = "ok";

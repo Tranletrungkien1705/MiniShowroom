@@ -318,14 +318,8 @@ export default function ShowroomPaymentDetailPage({ orgVersion, notify }) {
 
             {showVietQr && (
               <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <img
-                  src={buildShowroomSvgDataUrl({ title: `VietQR ${payment.receiptNo}`, code: payment.dealCode, subtitle: fmtMoney(payment.amount), kind: 'payment' })}
-                  alt={`VietQR ${payment.receiptNo}`}
-                  style={{ width: 92, height: 62, objectFit: 'cover', borderRadius: 8, border: '1px solid #bae6fd', background: '#fff' }}
-                />
                 <div style={{ fontSize: 12.5, minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 700, color: '#0369a1' }}>Thông tin Chuyển khoản / VietQR Showroom 3S</div>
-                  <div>Ngân hàng: <strong>Techcombank</strong> · STK: <strong>1903888999002</strong></div>
+                  <div style={{ fontWeight: 700, color: '#0369a1' }}>Thông tin chuyển khoản</div>
                   <div>Số tiền: <strong>{fmtMoney(payment.amount)}</strong></div>
                   <div>Nội dung CK: <strong>{payment.receiptNo} {payment.dealCode}</strong></div>
                 </div>

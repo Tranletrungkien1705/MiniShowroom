@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
-import { Badge, Field, Flash } from '../components/Common'
+import { Badge, Field, Flash, loadShowroomMediaBundle, saveShowroomMediaBundle, uploadShowroomMediaFile } from '../components/Common'
 import CrossAppDiagram from '../components/CrossAppDiagram'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
 
@@ -48,7 +48,8 @@ export default function HandoverDetailPage({ orgVersion, notify }) {
   const [availVins, setAvailVins] = useState([])
   const [swapForm, setSwapForm] = useState({ newVin: '', reason: '' })
   const [showSwap, setShowSwap] = useState(false)
-  const [photos, setPhotos] = useState({})
+  const { dealId: photoDealId } = useParams()
+  const [photos, setPhotos] = useState(() => loadShowroomMediaBundle(`handover:${photoDealId}`).slots || {})
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -177,13 +178,14 @@ export default function HandoverDetailPage({ orgVersion, notify }) {
     } catch (ex) { notify(false, ex.message) }
   }
 
-  const onPhotoUpload = (slotKey, file) => {
+  const onPhotoUpload = async (slotKey, file) => {
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      setPhotos(prev => ({ ...prev, [slotKey]: { url: reader.result, name: file.name, at: new Date().toLocaleTimeString('vi-VN') } }))
-    }
-    reader.readAsDataURL(file)
+    try {
+      const { url } = await uploadShowroomMediaFile(file, `Bàn giao ${slotKey}`)
+      const slots = { ...photos, [slotKey]: { url, name: file.name, at: new Date().toLocaleString('vi-VN') } }
+      await saveShowroomMediaBundle(`handover:${photoDealId}`, { slots })
+      setPhotos(slots)
+    } catch (ex) { notify(false, ex.message) }
   }
 
   if (err && !hc) return <Flash msg={{ ok: false, text: err }} />

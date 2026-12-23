@@ -107,7 +107,7 @@ export function buildShowroomSvgDataUrl({ title = 'Showroom 3S', code = '', subt
     ? ['#0369a1', '#e0f2fe', '#0c4a6e', 'CHỨNG TỪ / QR']
     : kind === 'accessory'
       ? ['#b45309', '#fef3c7', '#78350f', 'PHỤ KIỆN 3S']
-      : ['#00703c', '#ecfdf5', '#064e3b', 'XE SHOWROOM 3S']
+      : ['#9d2a3f', '#fbeef0', '#5d1524', 'XE SHOWROOM 3S']
   const t = String(title || 'MiniShowroom').slice(0, 26)
   const c = String(code || '3S').slice(0, 18)
   const sub = String(subtitle || 'Hồ sơ trưng bày & bàn giao').slice(0, 32)
@@ -137,26 +137,40 @@ export function resolveShowroomThumb(candidate, fallbackMeta = {}) {
 
 export function loadShowroomMediaBundle(scopeKey) {
   if (!scopeKey) return { images: '', videos: '', pdfs: '' }
-  try {
-    const raw = window.localStorage.getItem(`msr_media_v1:${scopeKey}`)
-    if (!raw) return { images: '', videos: '', pdfs: '' }
-    const p = JSON.parse(raw)
-    return { images: String(p?.images || ''), videos: String(p?.videos || ''), pdfs: String(p?.pdfs || '') }
-  } catch {
-    return { images: '', videos: '', pdfs: '' }
+  return { images: '', videos: '', pdfs: '', ...mediaBundles.get(scopeKey) }
+}
+
+const mediaBundles = new Map()
+const putBundle = async (scopeKey, bundle) => {
+  const res = await fetch('/api/v1/media-bundles', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scopeKey, bundle }) })
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Máy chủ trả lỗi ${res.status}`)
+}
+
+/** Nạp danh sách ảnh từ máy chủ; ảnh trước đây chỉ nằm trong trình duyệt này được đẩy lên một lần. */
+export async function hydrateShowroomMedia() {
+  const res = await fetch('/api/v1/media-bundles', { credentials: 'include' })
+  if (!res.ok) throw new Error('Chưa tải được danh sách ảnh đính kèm.')
+  mediaBundles.clear()
+  for (const [k, v] of Object.entries(await res.json())) mediaBundles.set(k, v)
+  for (const key of Object.keys(window.localStorage).filter(k => k.startsWith('msr_media_v1:'))) {
+    const scope = key.slice('msr_media_v1:'.length)
+    try {
+      const old = JSON.parse(window.localStorage.getItem(key))
+      if (!mediaBundles.has(scope)) { mediaBundles.set(scope, old); await putBundle(scope, old) }
+      window.localStorage.removeItem(key)
+    } catch (err) {
+      console.warn('Giữ lại ảnh trong trình duyệt vì chưa đẩy lên được:', scope, err)
+    }
   }
 }
 
-export function saveShowroomMediaBundle(scopeKey, bundle) {
+export async function saveShowroomMediaBundle(scopeKey, bundle) {
   if (!scopeKey) return
+  mediaBundles.set(scopeKey, bundle || {})
   try {
-    window.localStorage.setItem(`msr_media_v1:${scopeKey}`, JSON.stringify({
-      images: String(bundle?.images || ''),
-      videos: String(bundle?.videos || ''),
-      pdfs: String(bundle?.pdfs || ''),
-    }))
+    await putBundle(scopeKey, bundle || {})
   } catch (err) {
-    console.warn('Không lưu được media bundle vào localStorage:', err)
+    window.alert(`Ảnh chưa lưu được: ${err.message}`)
   }
 }
 
@@ -165,26 +179,10 @@ export async function uploadShowroomMediaFile(file, title = 'showroom') {
   const fd = new FormData()
   fd.append('file', file)
   fd.append('title', title || file.name)
-  try {
-    const res = await fetch('/api/v1/vina-media/upload', { method: 'POST', credentials: 'include', body: fd })
-    if (res.ok) {
-      const json = await res.json().catch(() => ({}))
-      if (json?.url) {
-        const mediaType = json.mediaType || (file.type.startsWith('video/') ? 'video' : file.type.includes('pdf') ? 'pdf' : 'image')
-        return { url: json.url, mediaType }
-      }
-    }
-  } catch (err) {
-    console.warn('Upload media lên server thất bại, dùng chế độ đọc tệp cục bộ:', err)
-  }
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('Không đọc được tệp đã chọn.'))
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.readAsDataURL(file)
-  })
-  const mediaType = file.type.startsWith('video/') ? 'video' : (file.type.includes('pdf') || /\.pdf$/i.test(file.name)) ? 'pdf' : 'image'
-  return { url: dataUrl, mediaType }
+  const res = await fetch('/api/v1/vina-media/upload', { method: 'POST', credentials: 'include', body: fd })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok || !json?.url) throw new Error(json?.error || json?.message || `Tải tệp thất bại (${res.status}).`)
+  return { url: json.url, mediaType: json.mediaType || (file.type.startsWith('video/') ? 'video' : file.type.includes('pdf') ? 'pdf' : 'image') }
 }
 
 export function InlineShowroomMediaBlock({

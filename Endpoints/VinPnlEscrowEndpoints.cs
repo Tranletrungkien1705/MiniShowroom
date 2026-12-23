@@ -28,7 +28,8 @@ public static class VinPnlEscrowEndpoints
     {
         var group = app.MapGroup("/api/v1/vin-pnl")
             .WithTags("VIN Unit P&L & 3-Party Bank Escrow")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithShowroomOrg();
 
         group.MapGet("/summary", async (CancellationToken ct) =>
         {
@@ -525,6 +526,9 @@ public static class VinPnlEscrowEndpoints
                 await cmd.ExecuteNonQueryAsync(ct);
             }
 
+            await ShowroomOrgScope.EnsureColumnAsync(conn, isPg, "SrVinUnitPnl", ct);
+            await ShowroomOrgScope.EnsureColumnAsync(conn, isPg, "SrBankEscrowDeals", ct);
+
             // Seed SrVinUnitPnl if empty (>= 10 realistic vehicles)
             var unitCount = await ExecuteScalarLongAsync(conn, "SELECT COUNT(*) FROM SrVinUnitPnl", ct);
             if (unitCount == 0)
@@ -769,8 +773,10 @@ public static class VinPnlEscrowEndpoints
                    FloorplanDaysInStock, FloorplanGraceDays, FloorplanInterestVnd, FreeAccessoriesVnd,
                    PromoDiscountVnd, SalesCommissionVnd, OemRebateVnd, FiInsuranceKickbackVnd, MinMarginFloorPct
             FROM SrVinUnitPnl
+            WHERE OrgId = @OrgId
             ORDER BY Id ASC
             """;
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
@@ -899,8 +905,10 @@ public static class VinPnlEscrowEndpoints
                    CavetAppointmentStatus, InsuranceLinked, InsuranceProvider, EscrowDisbursementStatus,
                    FiCommissionVnd, EscrowAccountNo, GuaranteeLetterNo, UpdatedBy, UpdatedAtUtc, Note
             FROM SrBankEscrowDeals
+            WHERE OrgId = @OrgId
             ORDER BY Id ASC
             """;
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
@@ -951,8 +959,9 @@ public static class VinPnlEscrowEndpoints
                    CavetAppointmentStatus, InsuranceLinked, InsuranceProvider, EscrowDisbursementStatus,
                    FiCommissionVnd, EscrowAccountNo, GuaranteeLetterNo, UpdatedBy, UpdatedAtUtc, Note
             FROM SrBankEscrowDeals
-            WHERE Id = @Id
+            WHERE Id = @Id AND OrgId = @OrgId
             """;
+        AddParam(cmd, "@OrgId", ShowroomOrgScope.Current);
         AddParam(cmd, "@Id", id);
 
         await using var r = await cmd.ExecuteReaderAsync(ct);
