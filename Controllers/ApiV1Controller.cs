@@ -552,7 +552,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
         var pair = await svc.GetOrCreateHandoverChecklistAsync(id);
         if (pair == null) return NotFound(new { error = "Không tìm thấy thương vụ." });
         var (hc, d) = pair.Value;
-        return Ok(ToHandoverDto(hc, d));
+        return Ok(ToHandoverDto(hc, d, await SmsSentAsync(d)));
     }
 
     [HttpPut("deals/{id:int}/handover")]
@@ -560,7 +560,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     {
         var (ok, msg, hc, d) = await svc.SaveHandoverChecklistAsync(id, req);
         if (!ok || hc == null || d == null) return BadRequest(new { ok, error = msg });
-        return Ok(new { ok, msg, handover = ToHandoverDto(hc, d) });
+        return Ok(new { ok, msg, handover = ToHandoverDto(hc, d, await SmsSentAsync(d)) });
     }
 
     [HttpPost("deals/{id:int}/handover/complete")]
@@ -614,7 +614,10 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
         d.CreatedAt, d.DepositAt, d.ExpectedDelivery, d.DeliveredAt,
         d.EinvoiceNo, d.InsurancePolicyCode, d.WarrantyStampCode, d.LoyaltyInfo);
 
-    private static object ToHandoverDto(HandoverChecklist hc, Deal d)
+    // Theo nhật ký gửi thật, không suy từ trạng thái giao xe.
+    private Task<bool> SmsSentAsync(Deal d) => db.IntegrationOutboxes.AsNoTracking().AnyAsync(x => x.DealId == d.Id && x.TargetService == "MiniNotify" && x.Status == "Sent");
+
+    private static object ToHandoverDto(HandoverChecklist hc, Deal d, bool smsSent)
     {
         var blocking = hc.GetBlockingReasons(d);
         return new
@@ -649,7 +652,7 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
                 new { service = "MiniInsurance", endpoint = "/api/ext/auto-policy", field = "InsurancePolicyCode", value = d.InsurancePolicyCode, synced = !string.IsNullOrWhiteSpace(d.InsurancePolicyCode) },
                 new { service = "MiniStamp", endpoint = "/api/ext/vehicle-stamp", field = "WarrantyStampCode", value = d.WarrantyStampCode, synced = !string.IsNullOrWhiteSpace(d.WarrantyStampCode) },
                 new { service = "MiniLoyalty", endpoint = "/api/ext/auto-earn", field = "LoyaltyInfo", value = d.LoyaltyInfo, synced = !string.IsNullOrWhiteSpace(d.LoyaltyInfo) },
-                new { service = "MiniNotify", endpoint = "/api/send", field = "SmsDelivered", value = d.Status == DealStatus.Delivered ? $"Đã gửi tới {d.BuyerPhone}" : null, synced = d.Status == DealStatus.Delivered }
+                new { service = "MiniNotify", endpoint = "/api/send", field = "SmsDelivered", value = smsSent ? $"Đã gửi tới {d.BuyerPhone}" : null, synced = smsSent }
             }
         };
     }

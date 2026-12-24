@@ -41,6 +41,48 @@ public sealed class ProTierUpgradeTests : IClassFixture<ExportEndpointsTests.Sho
         }
     }
 
+    private sealed class CaptureHttpFactory(List<string> bodies) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new Handler(bodies));
+        private sealed class Handler(List<string> bodies) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken c)
+            {
+                bodies.Add(await r.Content!.ReadAsStringAsync(c));
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"code\":\"BH-01\"}", System.Text.Encoding.UTF8, "application/json") };
+            }
+        }
+    }
+
+    [Fact]
+    public async Task OutboxRetry_SendsRealPayload_AndNeverTwice()
+    {
+        var (db, svc, conn) = NewSvc();
+        using (conn)
+        {
+            var org = TenantContext.DefaultOrgId;
+            var lead = new Lead { OrgId = org, Code = "LD-R1", Name = "Khách A", Phone = "0900000001" };
+            var model = new VehicleModel { OrgId = org, Code = "TUCSON", Name = "Tucson", ListPrice = 900m };
+            var deal = new Deal { OrgId = org, Code = "DL-R1", Lead = lead, Model = model, BuyerName = "Khách A", BuyerPhone = "0900000001", Vin = "VIN-R1", Price = 900m };
+            db.Deals.Add(deal);
+            await db.SaveChangesAsync();
+            var ok = new IntegrationOutbox { OrgId = org, EventNo = "EV-1", DealId = deal.Id, DealCode = deal.Code, TargetService = "MiniInsurance", Endpoint = "/api/ext/auto-policy", Status = "Failed" };
+            var unknown = new IntegrationOutbox { OrgId = org, EventNo = "EV-2", DealId = deal.Id, DealCode = deal.Code, TargetService = "QinvoiceLite", Endpoint = "/x", Status = "Failed" };
+            db.IntegrationOutboxes.AddRange(ok, unknown);
+            await db.SaveChangesAsync();
+
+            var bodies = new List<string>();
+            var ent = new EnterpriseShowroomService(db, new TenantContext { OrgId = org }, svc, new CaptureHttpFactory(bodies));
+            Assert.Equal("Sent", (await ent.RetryOutboxAsync(ok.Id))!.Status);
+            Assert.Contains("VIN-R1", bodies.Single());
+            Assert.Equal("BH-01", deal.InsurancePolicyCode);
+            await ent.RetryOutboxAsync(ok.Id);
+            Assert.Single(bodies);
+            Assert.Equal("Failed", (await ent.RetryOutboxAsync(unknown.Id))!.Status);
+            Assert.Single(bodies);
+        }
+    }
+
     // ───────────────────────── VN 2026 Tax & Loan Engine ─────────────────────────
 
     [Fact]

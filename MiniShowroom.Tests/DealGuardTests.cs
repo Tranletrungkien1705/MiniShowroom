@@ -119,6 +119,19 @@ public sealed class ShowroomTenantApiTests(ExportEndpointsTests.ShowroomAppFacto
         return await _client.SendAsync(req);
     }
 
+    [Theory]
+    [InlineData("https://minishowroom-b4f4.onrender.com", true)]
+    [InlineData("https://ke-la.onrender.com", false)]
+    [InlineData("http://minishowroom-b4f4.onrender.com", false)]
+    public async Task Cors_ChiNhanHostCuaApp(string origin, bool allowed)
+    {
+        using var client = factory.CreateClient();
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/healthz");
+        req.Headers.Add("Origin", origin);
+        using var res = await client.SendAsync(req);
+        Assert.Equal(allowed, res.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
     [Fact]
     public async Task RawSqlTables_AndMediaBundles_StayInsideOneShowroom()
     {

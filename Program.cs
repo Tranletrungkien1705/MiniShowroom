@@ -140,8 +140,9 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .SetIsOriginAllowed(origin =>
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
-        return u.Host == "localhost" || u.Host == "127.0.0.1"
-            || u.Host == "onrender.com" || u.Host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase);
+        // Không app nào gọi chéo sang đây kèm cookie: chỉ nhận đúng host của app; localhost cho máy phát triển.
+        if (u.Host is "localhost" or "127.0.0.1") return !builder.Environment.IsProduction();
+        return u.Scheme == "https" && u.Host == "minishowroom-b4f4.onrender.com";
     })
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddFleetObs();

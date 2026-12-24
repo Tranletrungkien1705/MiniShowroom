@@ -1066,23 +1066,44 @@ public sealed class EnterpriseShowroomService(AppDbContext db, ITenantContext te
     {
         var ev = await db.IntegrationOutboxes.FirstOrDefaultAsync(x => x.Id == id);
         if (ev is null) return null;
+        if (ev.Status == "Sent") return ev; // đã gửi rồi thì không gửi lần hai (tránh cộng điểm, cấp đơn trùng)
+        var deal = await db.Deals.Include(x => x.Model).FirstOrDefaultAsync(x => x.Id == ev.DealId);
+        var payload = deal is null ? null : DeliveryPayload.For(ev.TargetService, deal);
         ev.RetryCount++;
+        if (payload is null)
+        {
+            ev.Status = "Failed";
+            ev.ResponseSummary = deal is null ? "Không còn thương vụ gốc, không gửi lại được" : $"App chưa nối {ev.TargetService}, không gửi lại được";
+            await db.SaveChangesAsync();
+            return ev;
+        }
         try
         {
             var baseUrl = ev.TargetService switch
             {
-                "MiniInsurance" => Environment.GetEnvironmentVariable("MINIINSURANCE_URL") ?? "https://miniinsurance.onrender.com",
-                "MiniStamp" => Environment.GetEnvironmentVariable("MINISTAMP_URL") ?? "https://ministamp.onrender.com",
-                "MiniLoyalty" => Environment.GetEnvironmentVariable("MINILOYALTY_URL") ?? "https://miniloyalty-pj9w.onrender.com",
-                _ => Environment.GetEnvironmentVariable("MININOTIFY_URL") ?? "https://mininotify.onrender.com"
+                "MiniInsurance" => Environment.GetEnvironmentVariable("MINIINSURANCE_URL") ?? "https://miniinsurance-n1vy.onrender.com",
+                "MiniStamp" => Environment.GetEnvironmentVariable("MINISTAMP_URL") ?? "https://ministamp-adcz.onrender.com",
+                "MiniLoyalty" => Environment.GetEnvironmentVariable("MINILOYALTY_URL") ?? "https://miniloyalty-28im.onrender.com",
+                _ => Environment.GetEnvironmentVariable("MININOTIFY_URL") ?? "https://mininotify-take.onrender.com"
             };
             var http = httpFactory.CreateClient();
             http.Timeout = TimeSpan.FromSeconds(5);
-            var res = await http.PostAsJsonAsync($"{baseUrl}{ev.Endpoint}", new { dealCode = ev.DealCode, retry = ev.RetryCount });
+            var res = await http.PostAsJsonAsync($"{baseUrl}{ev.Endpoint}", payload);
             ev.Status = res.IsSuccessStatusCode ? "Sent" : "Failed";
             ev.HttpStatus = (int)res.StatusCode;
             ev.ResponseSummary = res.IsSuccessStatusCode ? "Retry thành công" : $"HTTP {(int)res.StatusCode}";
-            if (res.IsSuccessStatusCode) ev.SentAt = DateTime.Now;
+            if (res.IsSuccessStatusCode)
+            {
+                ev.SentAt = DateTime.Now;
+                if (ev.TargetService is "MiniInsurance" or "MiniStamp")
+                {
+                    var body = await res.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+                    var code = body.TryGetProperty(ev.TargetService == "MiniStamp" ? "qrId" : "code", out var c) ? c.GetString() : null;
+                    if (code != null && ev.TargetService == "MiniStamp") deal!.WarrantyStampCode = code;
+                    else if (code != null) deal!.InsurancePolicyCode = code;
+                    ev.ResponseSummary = code ?? ev.ResponseSummary;
+                }
+            }
         }
         catch (Exception ex)
         {

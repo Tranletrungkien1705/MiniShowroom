@@ -140,10 +140,10 @@ public interface IShowroomService
 
 public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, ILogger<ShowroomService>? logger = null) : IShowroomService
 {
-    private static string InsuranceUrl => Environment.GetEnvironmentVariable("MINIINSURANCE_URL") ?? "https://miniinsurance.onrender.com";
-    private static string NotifyUrl => Environment.GetEnvironmentVariable("MININOTIFY_URL") ?? "https://mininotify.onrender.com";
-    private static string StampUrl => Environment.GetEnvironmentVariable("MINISTAMP_URL") ?? "https://ministamp.onrender.com";
-    private static string LoyaltyUrl => Environment.GetEnvironmentVariable("MINILOYALTY_URL") ?? "https://miniloyalty-pj9w.onrender.com";
+    private static string InsuranceUrl => Environment.GetEnvironmentVariable("MINIINSURANCE_URL") ?? "https://miniinsurance-n1vy.onrender.com";
+    private static string NotifyUrl => Environment.GetEnvironmentVariable("MININOTIFY_URL") ?? "https://mininotify-take.onrender.com";
+    private static string StampUrl => Environment.GetEnvironmentVariable("MINISTAMP_URL") ?? "https://ministamp-adcz.onrender.com";
+    private static string LoyaltyUrl => Environment.GetEnvironmentVariable("MINILOYALTY_URL") ?? "https://miniloyalty-28im.onrender.com";
 
     private static readonly Dictionary<ShowroomFunnelStage, ShowroomFunnelStage[]> ValidFunnelTransitions = new()
     {
@@ -165,14 +165,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
         try
         {
-            var res = await http.PostAsJsonAsync($"{InsuranceUrl}/api/ext/auto-policy", new
-            {
-                plate = d.LicensePlate ?? d.Vin ?? d.Code,
-                vehicleModel = d.Model?.Name,
-                customerName = d.BuyerName,
-                customerPhone = d.BuyerPhone,
-                sumInsured = d.Price
-            });
+            var res = await http.PostAsJsonAsync($"{InsuranceUrl}/api/ext/auto-policy", DeliveryPayload.For("MiniInsurance", d)!);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<AutoPolicyResult>();
@@ -214,13 +207,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
         try
         {
-            var res = await http.PostAsJsonAsync($"{StampUrl}/api/ext/vehicle-stamp", new
-            {
-                vehicleModel = d.Model?.Name,
-                vin = d.Vin,
-                plate = d.LicensePlate,
-                buyerPhone = d.BuyerPhone
-            });
+            var res = await http.PostAsJsonAsync($"{StampUrl}/api/ext/vehicle-stamp", DeliveryPayload.For("MiniStamp", d)!);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<VehicleStampResult>();
@@ -258,13 +245,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
         try
         {
-            var res = await http.PostAsJsonAsync($"{NotifyUrl}/api/send", new
-            {
-                channel = "Sms",
-                to = d.BuyerPhone ?? "",
-                subject = "",
-                body = $"Chuc mung {d.BuyerName} da nhan xe {d.Model?.Name} (HD {d.Code}). BH TNDS: {d.InsurancePolicyCode ?? "dang lap"}."
-            });
+            var res = await http.PostAsJsonAsync($"{NotifyUrl}/api/send", DeliveryPayload.For("MiniNotify", d)!);
             db.IntegrationOutboxes.Add(new IntegrationOutbox
             {
                 OrgId = d.OrgId, EventNo = $"EV-{d.Code}-NTF", DealId = d.Id, DealCode = d.Code,
@@ -288,13 +269,7 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
 
         try
         {
-            var res = await http.PostAsJsonAsync($"{LoyaltyUrl}/api/ext/auto-earn", new
-            {
-                phone = d.BuyerPhone,
-                name = d.BuyerName,
-                amount = d.FinalPrice,
-                refNo = d.Code
-            });
+            var res = await http.PostAsJsonAsync($"{LoyaltyUrl}/api/ext/auto-earn", DeliveryPayload.For("MiniLoyalty", d)!);
             if (res.IsSuccessStatusCode)
             {
                 var body = await res.Content.ReadFromJsonAsync<AutoEarnResult>();
@@ -1287,4 +1262,23 @@ public class ShowroomService(AppDbContext db, IHttpClientFactory httpFactory, IL
             modelMetrics,
             deliveryPipeline);
     }
+}
+
+/// <summary>Nội dung gửi sang app khác khi giao xe. Lượt gửi đầu và lượt gửi lại dùng chung để không lệch nhau.</summary>
+public static class DeliveryPayload
+{
+    public static object? For(string service, Deal d) => service switch
+    {
+        "MiniInsurance" => new { plate = d.LicensePlate ?? d.Vin ?? d.Code, vehicleModel = d.Model?.Name, customerName = d.BuyerName, customerPhone = d.BuyerPhone, sumInsured = d.Price },
+        "MiniStamp" => new { vehicleModel = d.Model?.Name, vin = d.Vin, plate = d.LicensePlate, buyerPhone = d.BuyerPhone },
+        "MiniNotify" => new
+        {
+            channel = "Sms",
+            to = d.BuyerPhone ?? "",
+            subject = "",
+            body = $"Chuc mung {d.BuyerName} da nhan xe {d.Model?.Name} (HD {d.Code}). BH TNDS: {d.InsurancePolicyCode ?? "dang lap"}."
+        },
+        "MiniLoyalty" => new { phone = d.BuyerPhone, name = d.BuyerName, amount = d.FinalPrice, refNo = d.Code },
+        _ => null
+    };
 }
