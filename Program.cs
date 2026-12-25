@@ -232,6 +232,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthorization();
+app.Use(MiniShowroom.Services.AccountGate.InvokeAsync);
 
 // SSO chung: endpoint xác thực bằng token MiniSSO & OAuth2/PKCE.
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
