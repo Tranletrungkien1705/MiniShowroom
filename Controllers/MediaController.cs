@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniShowroom.Data;
 using MiniShowroom.Models;
+using MiniShowroom.Services;
 
 namespace MiniShowroom.Controllers;
 
 [Authorize]
 [ApiController]
 [Route("api/v1/media")]
-public class MediaController(AppDbContext db) : ControllerBase
+public class MediaController(AppDbContext db, ITenantContext tenant) : ControllerBase
 {
     private static readonly HashSet<string> Allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
     private static readonly Regex DataUrl = new(@"^data:(?<ct>[\w+./-]+);base64,(?<b64>[A-Za-z0-9+/=\r\n]+)$", RegexOptions.Compiled);
@@ -85,6 +86,8 @@ public class MediaController(AppDbContext db) : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
+        // Bảng ảnh không có cột tổ chức nên không biết ảnh của ai: chỉ tổ chức gốc được xóa.
+        if (tenant.OrgId != TenantContext.DefaultOrgId) return StatusCode(StatusCodes.Status403Forbidden, new { error = SessionTenant.HomeMessage });
         if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = "Thiếu mã ảnh." });
         var a = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a == null) return NotFound();

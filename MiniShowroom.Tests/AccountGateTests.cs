@@ -75,9 +75,9 @@ public class AccountGateTests
             Assert.Equal(HttpStatusCode.OK, (await Call(who, "/healthz")).StatusCode);
             Assert.NotEqual(HttpStatusCode.Forbidden, (await Call(who, "/api/auth/logout", true)).StatusCode);
         }
-        foreach (var who in new[] { "User|ACME", "Sales|ACME", "Dealer|ACME", "User|", "Sales,VaiLa|", "Qu%E1%BA%A3n%20l%C3%BD|", "l%E1%BB%85%20t%C3%A2n|ACME", "tvbh|ACME", "ql%20showroom|ACME" })
+        foreach (var who in new[] { "User|VinaCore", "Sales|VinaCore", "Dealer|VinaCore", "User|", "Sales,VaiLa|", "Qu%E1%BA%A3n%20l%C3%BD|", "l%E1%BB%85%20t%C3%A2n|VinaCore", "tvbh|VinaCore", "ql%20showroom|VinaCore" })
             Assert.True((await Call(who, read)) is { StatusCode: HttpStatusCode.OK }, who);
-        Assert.DoesNotContain((await Call("User|ACME", write, true)).StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
+        Assert.DoesNotContain((await Call("User|VinaCore", write, true)).StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
         Assert.DoesNotContain((await Call(null, "/api/v1/leads", false, "demo-showroom")).StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
     }
 
