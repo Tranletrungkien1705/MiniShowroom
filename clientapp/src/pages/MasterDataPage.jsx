@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, ConfirmModal, Field, Flash, InlineShowroomMediaBlock, Modal, Pagination, buildShowroomSvgDataUrl, loadShowroomMediaBundle, resolveShowroomThumb, saveShowroomMediaBundle } from '../components/Common'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext.jsx'
+import './showroom-master-presentation.css'
 
 const CONFIGS = {
   branches: {
@@ -327,14 +328,14 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
   }
 
   return (
-    <>
+    <section className="showroom-master-presentation" data-resource={resource}>
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>{cfg.title}</h1>
           <div className="muted" style={{ fontSize: 12.5 }}>{cfg.subtitle}</div>
         </div>
         <div className="sp" />
-        <input style={{ maxWidth: 210 }} placeholder="Tìm nhanh danh mục…" value={q}
+        <input style={{ maxWidth: 210 }} aria-label="Tìm nhanh danh mục" placeholder="Tìm nhanh danh mục…" value={q}
           onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
         <button className="btn ghost sm" onClick={() => load(1, pageSize)}>Tìm</button>
         <button className="btn sm" onClick={() => setModalRow({})}>+ Thêm mới</button>
@@ -343,17 +344,17 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
       {err && <Flash msg={{ ok: false, text: err }} />}
 
       <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              {hasMediaThumb && <th style={{ width: 60 }}>Ảnh</th>}
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              {hasMediaThumb && <th role="columnheader" style={{ width: 60 }}>Ảnh</th>}
               {cfg.columns.map(c => (
-                <th key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.title}</th>
+                <th role="columnheader" key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.title}</th>
               ))}
-              <th className="right">Thao tác</th>
+              <th role="columnheader" className="right">Thao tác</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.map(r => {
               const savedMedia = hasMediaThumb ? loadShowroomMediaBundle(getRowMediaKey(r)) : null
               const thumbSrc = hasMediaThumb ? resolveShowroomThumb(r.imageUrl || savedMedia?.images || '', {
@@ -363,9 +364,9 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
                 kind: getRowMediaKind()
               }) : ''
               return (
-              <tr key={r.id}>
+              <tr key={r.id} role="row">
                 {hasMediaThumb && (
-                  <td>
+                  <td role="cell" data-label="Ảnh">
                     <img
                       src={thumbSrc}
                       alt={r.modelName || r.packageName || r.vin || cfg.title}
@@ -375,9 +376,9 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
                   </td>
                 )}
                 {cfg.columns.map(c => (
-                  <td key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.render(r)}</td>
+                  <td role="cell" data-label={c.title} key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.render(r)}</td>
                 ))}
-                <td className="right">
+                <td role="cell" data-label="Thao tác" className="right">
                   <div className="actions">
                     <button className="btn gray xs" onClick={() => setModalRow(r)}>Sửa</button>
                     <button className="btn danger xs" onClick={() => setDeleteTarget(r)}>Xóa</button>
@@ -386,7 +387,7 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
               </tr>
             )})}
             {rows.length === 0 && (
-              <tr><td colSpan={cfg.columns.length + (hasMediaThumb ? 2 : 1)} className="muted" style={{ padding: 20 }}>Chưa có dữ liệu phù hợp.</td></tr>
+              <tr role="row" className="showroom-master-empty"><td role="cell" colSpan={cfg.columns.length + (hasMediaThumb ? 2 : 1)} className="muted" style={{ padding: 20 }}>Chưa có dữ liệu phù hợp.</td></tr>
             )}
           </tbody>
         </table>
@@ -404,7 +405,7 @@ export default function MasterDataPage({ resource, orgVersion, notify }) {
           message="Bạn có chắc chắn muốn xóa bản ghi danh mục này khỏi cơ sở dữ liệu?"
           onCancel={() => setDeleteTarget(null)} onConfirm={handleDelete} />
       )}
-    </>
+    </section>
   )
 }
 
