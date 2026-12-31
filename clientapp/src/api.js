@@ -152,6 +152,9 @@ export const api = {
 
   // Test Drives CRUD
   testDrives: (params = {}) => req(`/testdrives${buildQuery(params)}`),
+  testDriveRead: (params, signal) => req(`/testdrives${buildQuery(params)}`, { cache: 'no-store', redirect: 'error', _vcRefreshRetried: true, signal }),
+  testDriveModelsRead: signal => req(`/models${buildQuery({ activeOnly: true })}`, { cache: 'no-store', redirect: 'error', _vcRefreshRetried: true, signal }),
+  testDriveLeadsRead: signal => req('/leads', { cache: 'no-store', redirect: 'error', _vcRefreshRetried: true, signal }),
   bookTestDrive: (b) => req('/testdrives', { method: 'POST', body: b }),
   updateTestDrive: (id, b) => req(`/testdrives/${id}`, { method: 'PUT', body: b }),
   deleteTestDrive: (id) => req(`/testdrives/${id}`, { method: 'DELETE' }),

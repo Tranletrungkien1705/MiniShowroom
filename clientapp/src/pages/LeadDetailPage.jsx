@@ -267,7 +267,7 @@ export default function LeadDetailPage({ orgVersion, notify }) {
   )
 }
 
-export function TestDriveFormModal({ leadId, initial, models, defaultModelId, leads = [], onClose, onSaved }) {
+export function TestDriveFormModal({ leadId, initial, models, defaultModelId, leads = [], onClose, onSaved, canSave }) {
   const isEdit = Boolean(initial?.id)
   const [f, setF] = useState({
     leadId: initial?.leadId || leadId || leads[0]?.id || '',
@@ -286,6 +286,7 @@ export function TestDriveFormModal({ leadId, initial, models, defaultModelId, le
 
   const save = async (e) => {
     e.preventDefault()
+    if (canSave !== undefined && (typeof canSave !== 'function' || !canSave())) { setErr('Lịch hoặc phạm vi đã thay đổi. Mở lại từ danh sách hiện tại.'); return }
     if (!f.modelId || (!isEdit && !f.leadId)) { setErr('Cần chọn khách hàng và mẫu xe.'); return }
     try {
       const iso = f.scheduledAt && f.scheduledAt.length === 16 ? f.scheduledAt + ':00' : (f.scheduledAt || new Date(Date.now() + 86400000).toISOString())
