@@ -67,6 +67,27 @@ public sealed record LoanSimulationResult(
     List<LoanScheduleRow> AnnuitySchedule,
     List<LoanScheduleRow> ReducingSchedule);
 
+// Opt-in advisor input: nullable fields distinguish explicit values from legacy defaults.
+public sealed class StrictCalculatorInputs
+{
+    public string? Mode { get; set; }
+    public int? ModelId { get; set; }
+    public decimal? ListPrice { get; set; }
+    public decimal? Discount { get; set; }
+    public decimal? AccessoriesAmount { get; set; }
+    public string? ProvinceCode { get; set; }
+    public string? FuelType { get; set; }
+    public string? Segment { get; set; }
+    public int? Seats { get; set; }
+    public bool? IsCorporate { get; set; }
+    public bool? IncludePhysicalInsurance { get; set; }
+    public string? DownPaymentMode { get; set; }
+    public decimal? DownPaymentPercent { get; set; }
+    public decimal? DownPaymentAmount { get; set; }
+    public string? BankCode { get; set; }
+    public decimal? AnnualInterestRate { get; set; }
+    public int? TermMonths { get; set; }
+}
 public sealed class LoanSimulationRequest
 {
     public int? ModelId { get; set; }
@@ -87,6 +108,7 @@ public sealed class LoanSimulationRequest
     public string BankCode { get; set; } = "TCB";
     public decimal? AnnualInterestRate { get; set; }
     public int TermMonths { get; set; } = 60;
+    public StrictCalculatorInputs? StrictInputs { get; set; }
 }
 
 /// <summary>

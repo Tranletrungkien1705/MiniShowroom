@@ -10,6 +10,8 @@ export function setClientApiKey(key) {
   }
 }
 
+export function getClientApiKey() { return activeApiKey }
+
 function authHeaders() {
   return activeApiKey ? { 'X-Api-Key': activeApiKey } : {}
 }
@@ -227,8 +229,9 @@ export const api = {
   tradeInAudit: (id) => req(`/trade-in/appraisals/${id}/audit`),
 
   // Calculator
-  calculatorPresets: () => req('/calculator/presets'),
+  calculatorPresets: (opts = {}) => req('/calculator/presets', opts),
   simulateLoan: (b) => req('/calculator/simulate', { method: 'POST', body: b }),
+  simulateLoanStrict: (inputs) => req('/calculator/simulate?strictInput=true', { method: 'POST', body: { strictInputs: inputs }, cache: 'no-store', _vcRefreshRetried: true, redirect: 'error' }),
 
   // Auth / MiniSSO Session
   authSession: () => req('/api/auth/session'),

@@ -499,8 +499,9 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     }
 
     [HttpPost("calculator/simulate")]
-    public async Task<IActionResult> SimulateLoan([FromBody] LoanSimulationRequest req)
+    public async Task<IActionResult> SimulateLoan([FromBody] LoanSimulationRequest req, [FromQuery] bool strictInput = false)
     {
+        if (strictInput) return await SimulateStrictAdvisorAsync(req.StrictInputs);
         VehicleModel? model = null;
         if (req.ModelId.HasValue)
             model = (await svc.ModelsAsync()).FirstOrDefault(m => m.Id == req.ModelId.Value);
@@ -513,6 +514,59 @@ public class ApiV1Controller(IShowroomService svc, ICache cache, ITenantContext 
     }
 
     // ───────────────────────── Handover & PDI Checklist ─────────────────────────
+    // Opt-in only; legacy action above retains original payload/default behavior.
+    private async Task<IActionResult> SimulateStrictAdvisorAsync(StrictCalculatorInputs? input)
+    {
+        Response.Headers.CacheControl = "private, no-store";
+        var denied = new { error = "Cần thông tin mô phỏng đầy đủ, hợp lệ theo danh mục hiện tại." };
+        if (input is null) return BadRequest(denied);
+        // Numeric precision guard, not a financing limit.
+        static bool Money(decimal? v) => v.HasValue && v.Value >= 0m && v.Value <= 9000000000000m && decimal.Truncate(v.Value) == v.Value;
+        static bool Explicit(string? v) => !string.IsNullOrWhiteSpace(v) && v == v.Trim();
+        if (!Money(input.ListPrice) || input.ListPrice!.Value <= 0 || !Money(input.Discount) || input.Discount > input.ListPrice ||
+            !Money(input.AccessoriesAmount) || !Explicit(input.ProvinceCode) || !Explicit(input.BankCode) ||
+            !Explicit(input.FuelType) || !Explicit(input.Segment) || input.Seats is not (>=1 and <=100) ||
+            !input.IsCorporate.HasValue || !input.IncludePhysicalInsurance.HasValue ||
+            !input.AnnualInterestRate.HasValue || input.AnnualInterestRate is < 0 or > 35 ||
+            !input.TermMonths.HasValue || !new[] { 12,24,36,48,60,72,84,96 }.Contains(input.TermMonths.Value) ||
+            !TaxAndLoanService.Provinces.Any(x => x.Code == input.ProvinceCode) || !TaxAndLoanService.Banks.Any(x => x.Code == input.BankCode) ||
+            !input.DownPaymentPercent.HasValue || !Money(input.DownPaymentAmount)) return BadRequest(denied);
+        if (input.DownPaymentMode == "percent")
+        {
+            if (input.DownPaymentPercent is < 0 or > 100 || input.DownPaymentAmount != 0) return BadRequest(denied);
+        }
+        else if (input.DownPaymentMode == "vnd")
+        {
+            if (input.DownPaymentPercent != 0 || input.DownPaymentAmount > input.ListPrice - input.Discount) return BadRequest(denied);
+        }
+        else return BadRequest(denied);
+        VehicleModel? model = null;
+        if (input.Mode == "model")
+        {
+            if (input.ModelId is not > 0) return BadRequest(denied);
+            model = await db.Models.AsNoTracking().SingleOrDefaultAsync(m => m.OrgId == tenant.OrgId && m.Id == input.ModelId.Value && m.IsActive);
+            if (model is null || model.FuelType != input.FuelType || model.Segment != input.Segment || model.Seats != input.Seats) return BadRequest(denied);
+        }
+        else if (input.Mode == "custom")
+        {
+            if (input.ModelId is not null || !new[] { "Xăng","Dầu","Hybrid","Điện" }.Contains(input.FuelType) ||
+                !new[] { "Passenger","Pickup","Van" }.Contains(input.Segment)) return BadRequest(denied);
+        }
+        else return BadRequest(denied);
+        var canonical = new LoanSimulationRequest
+        {
+            ModelId = model?.Id, ListPrice = input.ListPrice.Value, Discount = input.Discount!.Value, AccessoriesAmount = input.AccessoriesAmount!.Value,
+            ProvinceCode = input.ProvinceCode!, FuelType = input.FuelType, Segment = input.Segment, Seats = input.Seats!.Value,
+            IsCorporate = input.IsCorporate.Value, IncludePhysicalInsurance = input.IncludePhysicalInsurance.Value,
+            DownPaymentMode = input.DownPaymentMode!, DownPaymentPercent = input.DownPaymentPercent.Value, DownPaymentAmount = input.DownPaymentAmount!.Value,
+            BankCode = input.BankCode!, AnnualInterestRate = input.AnnualInterestRate, TermMonths = input.TermMonths.Value
+        };
+        // Echo exactly the accepted advisor inputs. No internal model cost/Org/credentials are returned.
+        var accepted = new { mode = input.Mode, canonical.ModelId, canonical.ListPrice, canonical.Discount, canonical.AccessoriesAmount,
+            canonical.ProvinceCode, canonical.FuelType, canonical.Segment, canonical.Seats, canonical.IsCorporate, canonical.IncludePhysicalInsurance,
+            canonical.DownPaymentMode, canonical.DownPaymentPercent, canonical.DownPaymentAmount, canonical.BankCode, canonical.AnnualInterestRate, canonical.TermMonths };
+        return Ok(new { input = accepted, result = TaxAndLoanService.SimulateLoan(canonical, model) });
+    }
     [HttpGet("handovers")]
     public async Task<IActionResult> ListHandovers()
     {
