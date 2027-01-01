@@ -90,6 +90,9 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const [exportBusy, setExportBusy] = useState('')
   const [err, setErr] = useState('')
   const [accountOpen, setAccountOpen] = useState(false)
+  const [assistantRequest, setAssistantRequest] = useState(0)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const assistantLauncherRef = useRef(null)
   const [consentOpen, setConsentOpen] = useState(false)
   const [cEmail, setCEmail] = useState('tvbh@showroom.vn')
   const [cName, setCName] = useState('Nhân viên Showroom')
@@ -196,6 +199,17 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
         showAppSwitcher={true}
         rightSlot={
           <>
+            <button
+              type="button"
+              className="btn sm ghost sr-copilot-launcher"
+              ref={assistantLauncherRef}
+              aria-label="Mở ShowroomCopilot (Alt+C)"
+              aria-haspopup="dialog"
+              aria-expanded={assistantOpen}
+              onClick={() => setAssistantRequest(key => key + 1)}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" /></svg>
+            </button>
             <VinaNotifBell />
             <VinaLanguageSwitcher />
             <div className="nav-org">
@@ -353,6 +367,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
 
       <VinaCopilotDrawer
         botName="ShowroomCopilot"
+        inlinePhoneLauncher={{ requestId: assistantRequest, focusRef: assistantLauncherRef, onOpenChange: setAssistantOpen }}
         providerLabel="Gemini 3.5 Flash"
         roleLabel="Lễ tân · TVBH · QL Showroom"
         ssoLoginUrl={ssoLoginUrl}

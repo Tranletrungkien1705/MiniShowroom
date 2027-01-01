@@ -32,3 +32,19 @@ html body .sr-shell[data-suite-motion-root] .vsky-topbar .nav-org select {
 .sr-shell .tdw .suite-wait--compact { background:transparent; padding:0; }
 .sr-shell .tdw .suite-wait--compact .suite-wait__copy strong { font-size:15px; }
 .sr-pending.suite-wait--full { --suite-muted:var(--suite-boot-muted); --suite-wait-track:var(--suite-boot-rim); --suite-wait-accent:var(--suite-boot-accent); }
+
+/* On phones the assistant is a native chrome control, not a floating overlay
+   covering form actions; the app-local closed shadow receives the same opt-in. */
+html body .sr-shell[data-suite-motion-root] .vsky-topbar .sr-copilot-launcher { display:none; }
+@media (max-width:640px) {
+  html body .sr-shell[data-suite-motion-root] .vsky-topbar .sr-copilot-launcher {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:44px; min-width:44px; min-height:44px; height:44px;
+    flex:0 0 44px; padding:0; border:1px solid transparent; color:var(--suite-chrome-ink); background:transparent;
+  }
+  html body .sr-shell[data-suite-motion-root] .vsky-topbar .sr-copilot-launcher:is(:hover,[aria-expanded="true"]) {
+    color:var(--suite-chrome-ink); background:var(--suite-hover);
+  }
+  /* Non-shadow fallback only; closed host hides its own launcher using extraCss. */
+  html body .sr-shell[data-suite-motion-root] .vc-copilot-fab { display:none !important; }
+}
