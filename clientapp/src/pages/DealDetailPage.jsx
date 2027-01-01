@@ -1,3 +1,4 @@
+import { ShowroomPending } from '../components/showroomMotion.jsx'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, fmtMoney, PAYMETHODS } from '../api'
@@ -459,7 +460,7 @@ export default function DealDetailPage({ orgVersion, notify }) {
     )
   }
 
-  if (loading && !d) return <p className="muted">Đang tải chi tiết thương vụ…</p>
+  if (loading && !d) return <ShowroomPending label="Đang tải chi tiết thương vụ…" />
   if (err && !d) return <Flash msg={{ ok: false, text: err }} />
   if (!d) return <div className="card"><Link to="/deals" className="btn gray sm">← Quay lại</Link><p className="muted">Không tìm thấy thương vụ.</p></div>
 

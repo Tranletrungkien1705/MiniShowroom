@@ -1,3 +1,5 @@
+import { ShowroomPending } from './components/showroomMotion.jsx'
+import { useSuiteChrome } from './components/suiteMotion.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
@@ -83,6 +85,7 @@ const NAV_ITEMS = [
 const EXPORT_EXCLUDED_PATHS = ['/', '/calculator', '/orgs']
 
 function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
+  const motionRoot = useSuiteChrome()
   const { exportConfig } = useVinaPageExportContext()
   const [exportBusy, setExportBusy] = useState('')
   const [err, setErr] = useState('')
@@ -180,7 +183,7 @@ function Layout({ orgState, onOrgChanged, session, onLogout, toast, notify }) {
   const ssoLoginUrl = `${session?.ssoLoginUrl || '/api/auth/sso/login'}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`
 
   return (
-    <div className="vsky-shell sr-shell">
+    <div className="vsky-shell sr-shell" data-suite-motion-root="" ref={motionRoot}>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="MiniShowroom"
@@ -469,11 +472,7 @@ export default function App() {
   const fullPage = { minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 16 }
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
-    return (
-      <div style={fullPage}>
-        <div style={{ textAlign: 'center', fontSize: 15, fontWeight: 600 }}>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
-      </div>
-    )
+    return <ShowroomPending full scene="session" label="Đang đồng bộ phiên đăng nhập tập trung MiniSSO..." />
   }
 
   if (!session.authenticated) {
@@ -490,7 +489,7 @@ export default function App() {
     )
   }
 
-  if (!mediaReady) return <p className="muted" style={{ padding: 24 }}>Đang mở showroom...</p>
+  if (!mediaReady) return <ShowroomPending full scene="data" label="Đang mở showroom..." />
 
   return (
     <VinaPageExportProvider>

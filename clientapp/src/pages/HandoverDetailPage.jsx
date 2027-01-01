@@ -1,3 +1,4 @@
+import { ShowroomPending } from '../components/showroomMotion.jsx'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
@@ -189,7 +190,7 @@ export default function HandoverDetailPage({ orgVersion, notify }) {
   }
 
   if (err && !hc) return <Flash msg={{ ok: false, text: err }} />
-  if (!hc) return <p className="muted">Đang tải hồ sơ Kiểm tra PDI &amp; Bàn giao…</p>
+  if (!hc) return <ShowroomPending label="Đang tải hồ sơ Kiểm tra PDI & Bàn giao…" />
 
   const photoCount = Object.keys(photos).length
 

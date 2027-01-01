@@ -1,3 +1,4 @@
+import { ShowroomPending } from '../components/showroomMotion.jsx'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, fmtDateTime, TD_STATUSES, getClientApiKey } from '../api'
@@ -213,7 +214,7 @@ export default function TestDrivesPage({ orgVersion, notify }) {
       <header className="tdw-head">
         <div><div className="tdw-kicker">SHOWROOM / LỊCH HẸN</div><h1 id="tdw-title">Lịch lái thử</h1>
           <p>Điều phối khách hẹn và theo dõi trạng thái đã ghi nhận.</p></div>
-        <button className="btn tdw-create" disabled={!activeLookups} onClick={()=>openModal({})}>+ Đặt lịch lái thử</button>
+        <button className="btn tdw-create" data-suite-action="primary" disabled={!activeLookups} onClick={()=>openModal({})}>+ Đặt lịch lái thử</button>
       </header>
       <div className="tdw-filter">
         <label>Trạng thái<select value={status} onChange={e=>changeFilter(setStatus,e.target.value)}>
@@ -222,7 +223,7 @@ export default function TestDrivesPage({ orgVersion, notify }) {
           <option value="">Tất cả mẫu xe</option>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
         <form onSubmit={e=>{e.preventDefault();search()}} className="tdw-search"><label>Tìm lịch hẹn
           <input placeholder="Khách / SĐT / xe…" value={q} onChange={e=>{invalidateList('dirty');setQ(e.target.value)}} /></label>
-          <button className="btn ghost" type="submit">Tìm</button></form>
+          <button className="btn ghost" data-suite-action="subtle" type="submit">Tìm</button></form>
       </div>
       <div className="tdw-status" aria-live="polite">
         <div className="tdw-status-copy">{activeList?<><strong>{total} lịch theo bộ lọc</strong><span>Trang {shownPage}/{totalPages} · {rows.length} lịch đang hiển thị</span></>:<><strong>{listState==='loading'?'Đang tải lịch…':listState==='dirty'?'Bộ lọc chưa áp dụng':listState==='held'?'Cần tải lại đúng phạm vi':'Chưa tải được lịch'}</strong><span>Chưa có kết quả hiện tại</span></>}</div>
@@ -230,7 +231,7 @@ export default function TestDrivesPage({ orgVersion, notify }) {
       </div>
       {(lookupState==='error'||lookupState==='held')&&<div className="tdw-notice" role="status">Chưa tải được danh mục khách và mẫu xe. Tìm lại trước khi mở lịch sửa hoặc đặt lịch.</div>}
       {!activeList?<div className="tdw-empty" role={listState==='error'?'alert':'status'}>
-        {listState==='loading'?'Đang lấy lịch từ hệ thống…':listState==='dirty'?'Nhấn Tìm để xem đúng bộ lọc hiện tại.':listState==='held'?'Phạm vi đã thay đổi. Nhấn Tìm để tải lại.':'Không thể xác nhận danh sách hiện tại. Nhấn Tìm để thử lại.'}
+        {listState==='loading'?<ShowroomPending compact announce={false} label="Đang lấy lịch từ hệ thống…" />:listState==='dirty'?'Nhấn Tìm để xem đúng bộ lọc hiện tại.':listState==='held'?'Phạm vi đã thay đổi. Nhấn Tìm để tải lại.':'Không thể xác nhận danh sách hiện tại. Nhấn Tìm để thử lại.'}
         </div>:<div className="table-wrap tdw-table"><table aria-label="Lịch lái thử đã ghi nhận">
         <thead><tr><th>Khách hàng</th><th>Mẫu xe</th><th>Thời gian hẹn</th><th>GPLX / ODO</th><th>NV Phụ trách</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
         <tbody>

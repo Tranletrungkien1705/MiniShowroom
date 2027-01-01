@@ -1,3 +1,4 @@
+import { ShowroomPending } from '../components/showroomMotion.jsx'
 import React, { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, fmtMoney, FUNNEL_STAGES, PAYMETHODS } from '../api'
@@ -46,7 +47,7 @@ export default function LeadDetailPage({ orgVersion, notify }) {
     }
   }, [d])
 
-  if (!d) return err ? <Flash msg={{ ok: false, text: err }} /> : <p className="muted">Đang tải chi tiết khách hàng…</p>
+  if (!d) return err ? <Flash msg={{ ok: false, text: err }} /> : <ShowroomPending label="Đang tải chi tiết khách hàng…" />
   const l = d.lead
   const curFunnel = l.funnelStage ?? 0
 

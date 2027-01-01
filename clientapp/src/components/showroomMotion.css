@@ -1,0 +1,34 @@
+/* Cabernet lacquer with brushed-warm details: only MiniShowroom. */
+.sr-shell[data-suite-motion-root], .sr-pending {
+  --suite-chrome:#4d202b;
+  --suite-hover:#703345;
+  --suite-chrome-ink:#f8fcfa;
+  --suite-rim:#91666e;
+  --suite-focus:#ffe1aa;
+  --suite-focus-light:#872f46;
+  --suite-press:#c8a596;
+  --suite-sheen:rgba(237,201,169,.14);
+  --suite-action-sheen:rgba(238,199,167,.18);
+  --suite-paper:linear-gradient(112deg,#f5efed,#fcf9f7 70%);
+  --suite-ink:#3c2730;
+  --suite-muted:#604751;
+  --suite-line:#decfd1;
+  --suite-wait-track:#decfd1;
+  --suite-wait-accent:#a04b60;
+  --suite-boot-background:linear-gradient(120deg,#26161e,#4d202b);
+  --suite-boot-ink:#f8fcfa;
+  --suite-boot-rim:#aa8588;
+  --suite-boot-accent:#efc993;
+  --suite-boot-muted:#f1dcd6;
+}
+html body .sr-shell[data-suite-motion-root] .vsky-topbar .nav-org select {
+  min-width:0; max-width:min(148px, 38vw); text-overflow:ellipsis;
+}
+@media (max-width:900px) {
+  html body .sr-shell[data-suite-motion-root] .vsky-topbar .nav-org { min-width:0; flex:1 1 112px; }
+  html body .sr-shell[data-suite-motion-root] .vsky-topbar .nav-org select { width:100%;max-width:100%; }
+  html body .sr-shell[data-suite-motion-root] .vsky-topbar .nav-sso { min-width:44px;max-width:clamp(86px,35vw,124px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+}
+.sr-shell .tdw .suite-wait--compact { background:transparent; padding:0; }
+.sr-shell .tdw .suite-wait--compact .suite-wait__copy strong { font-size:15px; }
+.sr-pending.suite-wait--full { --suite-muted:var(--suite-boot-muted); --suite-wait-track:var(--suite-boot-rim); --suite-wait-accent:var(--suite-boot-accent); }
